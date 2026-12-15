@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <title>Чат — онлайн, без регистрации</title>
+  <meta name="description" content="Онлайн-чат без регистрации: введите никнейм и общайтесь с теми, кто сейчас в сети.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234b6bfb'/%3E%3Cpath d='M14 20h36v20H30l-8 8v-8h-8z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar">
+      <div class="brand" aria-hidden="true">
+        <span class="brand-dot"></span>
+        <span class="brand-name">Чат</span>
+      </div>
+
+      <button id="statusBtn" class="status" type="button" data-status="connecting" title="Подключение…" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="statusText" class="status-text">Подключение…</span>
+      </button>
+
+      <span class="spacer"></span>
+
+      <button id="onlineBtn" class="pill" type="button" aria-expanded="false" aria-controls="onlinePanel" title="Кто сейчас онлайн">
+        <span id="onlineCount">1</span>&nbsp;онлайн
+      </button>
+
+      <button id="nickBtn" class="pill nick-btn" type="button" title="Сменить ник" aria-label="Сменить ник">Ник</button>
+
+      <button id="themeBtn" class="icon-btn" type="button" title="Тема" aria-label="Переключить тему">🌙</button>
+      <button id="soundBtn" class="icon-btn" type="button" title="Звук" aria-label="Звук уведомлений" aria-pressed="true">🔔</button>
+    </header>
+
+    <div id="onlinePanel" class="online-panel" hidden>
+      <div class="online-title">Сейчас онлайн</div>
+      <ul id="onlineList" class="online-list"></ul>
+    </div>
+
+    <main id="messages" class="messages" role="log" aria-live="polite" aria-label="Сообщения чата"></main>
+
+    <button id="newMsgBtn" class="new-msg" type="button" hidden>↓ Новые сообщения</button>
+
+    <div id="emojiPanel" class="emoji-panel" hidden></div>
+
+    <form id="composer" class="composer" autocomplete="off">
+      <button id="emojiBtn" class="icon-btn composer-btn" type="button" title="Эмодзи" aria-label="Эмодзи" aria-expanded="false">😀</button>
+      <div class="input-wrap">
+        <textarea id="input" rows="1" placeholder="Сообщение…" maxlength="1000" enterkeyhint="send" aria-label="Сообщение"></textarea>
+        <span id="counter" class="counter" hidden>0/1000</span>
+      </div>
+      <button id="sendBtn" type="submit" class="send-btn" title="Отправить (Enter)" aria-label="Отправить">➤</button>
+    </form>
+
+    <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+    <div id="nickModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="nickTitle" hidden>
+      <form id="nickForm" class="modal-card" autocomplete="off">
+        <h1 id="nickTitle">Как вас зовут?</h1>
+        <p class="modal-sub">Ник сохранится в этом браузере. Без регистрации и паролей — просто чат для тех, кто онлайн.</p>
+        <input id="nickInput" type="text" maxlength="24" placeholder="Никнейм" autocomplete="nickname" spellcheck="false" aria-label="Никнейм">
+        <p id="nickError" class="modal-error" hidden>Введите никнейм</p>
+        <button id="nickSubmit" type="submit" class="send-btn modal-submit">Войти в чат</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="vendor/mqtt.min.js"></script>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

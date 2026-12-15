@@ -1,0 +1,653 @@
+/**
+ * DOM-обвязка чата и MQTT-транспорт.
+ * Вся логика сессии — в ChatSession (src/chat.js), чистые функции — в src/core.js.
+ * Пользовательские данные рендерятся только через textContent / createTextNode.
+ */
+
+import {
+  createStore,
+  splitMentions,
+  formatTime,
+  normalizeNick,
+  MAX_TEXT,
+} from './core.js';
+import { ChatSession } from './chat.js';
+
+const TOPIC = 'erz2k-chat/v1/lobby';
+const HEARTBEAT_MS = 4000;
+const TICK_MS = 1000;
+const TTL_MS = 12000;
+const COOLDOWN_MS = 1000;
+const MAX_ROWS = 300;
+const BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+];
+const EMOJIS = [
+  '😀', '😂', '😊', '😍', '🤔', '😎', '😅', '😢',
+  '😡', '👍', '👎', '👏', '🙏', '🤝', '💪', '🔥',
+  '❤️', '🎉', '✨', '💯', '🚀', '👀', '🥳', '🤯',
+];
+
+const $ = (id) => document.getElementById(id);
+
+const els = {
+  statusBtn: $('statusBtn'),
+  statusText: $('statusText'),
+  onlineBtn: $('onlineBtn'),
+  onlineCount: $('onlineCount'),
+  onlinePanel: $('onlinePanel'),
+  onlineList: $('onlineList'),
+  nickBtn: $('nickBtn'),
+  themeBtn: $('themeBtn'),
+  soundBtn: $('soundBtn'),
+  messages: $('messages'),
+  newMsgBtn: $('newMsgBtn'),
+  composer: $('composer'),
+  input: $('input'),
+  counter: $('counter'),
+  emojiBtn: $('emojiBtn'),
+  emojiPanel: $('emojiPanel'),
+  toast: $('toast'),
+  nickModal: $('nickModal'),
+  nickForm: $('nickForm'),
+  nickTitle: $('nickTitle'),
+  nickInput: $('nickInput'),
+  nickError: $('nickError'),
+  nickSubmit: $('nickSubmit'),
+};
+
+const mqttLib = typeof window.mqtt !== 'undefined' ? window.mqtt : null;
+
+function safeStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  }
+}
+const store = createStore(safeStorage());
+
+// ---------- Состояние ----------
+
+let myNick = store.getNick();
+let session = null;
+let activeClient = null;
+let brokerIdx = 0;
+let hadConnected = false;
+let fallbackTimer = null;
+let heartbeatTimer = null;
+let tickTimer = null;
+let soundOn = store.getSound();
+let emojiOpen = false;
+let toastTimer = null;
+let audioCtx = null;
+let nickModalMode = 'first';
+
+// ---------- Мелкие утилиты DOM ----------
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function firstChar(nick) {
+  return [...nick][0] || '?';
+}
+
+function hue(nick) {
+  let h = 0;
+  for (const ch of nick) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return h % 360;
+}
+
+// ---------- Статус / онлайн ----------
+
+function setStatus(state, text) {
+  els.statusBtn.dataset.status = state;
+  els.statusText.textContent = text;
+  els.statusBtn.title = text;
+}
+
+function updateOnline(peers) {
+  const list = Array.isArray(peers) ? peers : [];
+  els.onlineCount.textContent = String(list.length + 1);
+  els.onlineList.replaceChildren();
+  const me = el('li', 'online-item self', `${myNick} (вы)`);
+  els.onlineList.append(me);
+  for (const p of list) els.onlineList.append(el('li', 'online-item', p.nick));
+}
+
+function setOnlinePanel(open) {
+  els.onlinePanel.hidden = !open;
+  els.onlineBtn.setAttribute('aria-expanded', String(open));
+}
+
+function updateNickUI() {
+  els.nickBtn.textContent = myNick || 'Ник';
+  els.nickBtn.title = myNick ? `Сменить ник (сейчас: ${myNick})` : 'Выбрать ник';
+  els.nickBtn.setAttribute('aria-label', els.nickBtn.title);
+  if (myNick) document.title = `${myNick} — Чат`;
+}
+
+// ---------- Сообщения ----------
+
+function appendRow(node) {
+  els.messages.append(node);
+  while (els.messages.children.length > MAX_ROWS) {
+    els.messages.firstElementChild.remove();
+  }
+}
+
+function nearBottom() {
+  const m = els.messages;
+  return m.scrollHeight - m.scrollTop - m.clientHeight < 80;
+}
+
+function scrollToBottom() {
+  els.messages.scrollTop = els.messages.scrollHeight;
+}
+
+function addSystem(text) {
+  if (!text) return;
+  const stick = nearBottom();
+  appendRow(el('div', 'sys', text));
+  if (stick) scrollToBottom();
+}
+
+function addMessage(m, own) {
+  const row = el('div', `msg${own ? ' own' : ''}`);
+  row.dataset.id = m.id;
+
+  if (!own) {
+    const avatar = el('div', 'avatar', firstChar(m.nick));
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.style.setProperty('--avatar-h', String(hue(m.nick)));
+    row.append(avatar);
+  }
+
+  const body = el('div', 'msg-body');
+  const meta = el('div', 'meta');
+  if (!own) meta.append(el('span', 'author', m.nick));
+
+  const time = el('time', 'time', formatTime(m.ts));
+  try {
+    time.dateTime = new Date(m.ts).toISOString();
+  } catch { /* некорректный ts — не критично */ }
+  meta.append(time);
+
+  const bubble = el('div', 'bubble');
+  const segments = splitMentions(m.text, session ? session.nick : '');
+  for (const seg of segments) {
+    if (seg.type === 'mention') {
+      bubble.append(el('span', `mention${seg.self ? ' self' : ''}`, seg.value));
+    } else {
+      bubble.append(document.createTextNode(seg.value));
+    }
+  }
+
+  body.append(meta, bubble);
+  row.append(body);
+  appendRow(row);
+}
+
+function systemText(action) {
+  if (action.kind === 'join') return `${action.nick} в чате`;
+  if (action.kind === 'leave') return `${action.nick} покидает чат`;
+  if (action.kind === 'rename') return `${action.oldNick} теперь ${action.nick}`;
+  return '';
+}
+
+function renderActions(actions) {
+  if (!actions || actions.length === 0) return;
+  const stick = nearBottom();
+  let hasNew = false;
+
+  for (const a of actions) {
+    if (a.type === 'system') {
+      addSystem(systemText(a));
+      // быстрый взаимный hello: увидели нового участника — сразу напомнили о себе
+      if (a.kind === 'join') publishPresence();
+    } else if (a.type === 'peers') {
+      updateOnline(a.peers);
+    } else if (a.type === 'message') {
+      addMessage(a.message, false);
+      hasNew = true;
+      beep();
+    }
+  }
+
+  if (hasNew) {
+    if (stick) scrollToBottom();
+    else els.newMsgBtn.hidden = false;
+  }
+}
+
+// ---------- MQTT ----------
+
+function makeClientId() {
+  let s = '';
+  for (let i = 0; i < 16; i++) s += Math.floor(Math.random() * 36).toString(36);
+  return `c${s}`;
+}
+
+function publishPresence() {
+  if (!session || !activeClient?.connected) return;
+  activeClient.publish(TOPIC, session.presencePayload(), { qos: 0, retain: false });
+}
+
+function publishBye() {
+  if (!session || !activeClient?.connected) return;
+  try {
+    activeClient.publish(TOPIC, session.byePayload(), { qos: 0, retain: false });
+  } catch { /* ignore */ }
+}
+
+function connectBroker() {
+  if (!session) return;
+  if (!mqttLib) {
+    setStatus('error', 'MQTT не загружен');
+    toast('Не удалось загрузить MQTT-клиент');
+    return;
+  }
+  clearTimeout(fallbackTimer);
+  const url = BROKERS[brokerIdx % BROKERS.length];
+  setStatus(
+    hadConnected ? 'reconnecting' : 'connecting',
+    hadConnected ? 'Переподключение…' : 'Подключение…',
+  );
+
+  let client;
+  try {
+    client = mqttLib.connect(url, {
+      clientId: session.selfId,
+      clean: true,
+      keepalive: 30,
+      reconnectPeriod: 3000,
+      connectTimeout: 8000,
+    });
+  } catch (err) {
+    console.warn('[mqtt] connect threw', err);
+    brokerIdx = (brokerIdx + 1) % BROKERS.length;
+    fallbackTimer = setTimeout(connectBroker, 1500);
+    return;
+  }
+
+  activeClient = client;
+  let everConnected = false;
+  let givenUp = false;
+
+  const giveUp = () => {
+    if (givenUp || client !== activeClient || everConnected) return;
+    givenUp = true;
+    try { client.end(true); } catch { /* ignore */ }
+    brokerIdx = (brokerIdx + 1) % BROKERS.length;
+    fallbackTimer = setTimeout(connectBroker, 1500);
+  };
+
+  client.on('connect', () => {
+    if (client !== activeClient) return;
+    everConnected = true;
+    hadConnected = true;
+    clearTimeout(fallbackTimer);
+    setStatus('online', 'Онлайн');
+    client.subscribe(TOPIC, { qos: 0 }, (err) => {
+      if (err) console.warn('[mqtt] subscribe error', err);
+    });
+    publishPresence();
+  });
+
+  client.on('reconnect', () => {
+    if (client === activeClient) setStatus('reconnecting', 'Переподключение…');
+  });
+
+  client.on('offline', () => {
+    if (client === activeClient && everConnected) setStatus('reconnecting', 'Переподключение…');
+  });
+
+  client.on('close', () => {
+    if (client !== activeClient) return;
+    if (!everConnected) giveUp();
+    else setStatus('reconnecting', 'Переподключение…');
+  });
+
+  client.on('error', (err) => {
+    console.warn('[mqtt] error', err && err.message ? err.message : err);
+    if (!everConnected) giveUp();
+  });
+
+  client.on('message', (topic, payload) => {
+    if (topic !== TOPIC || !session) return;
+    renderActions(session.handlePayload(payload, Date.now()));
+  });
+}
+
+// ---------- Запуск чата ----------
+
+function startChat(nick) {
+  const normalized = normalizeNick(nick);
+  if (!normalized) return;
+  myNick = normalized;
+  store.setNick(myNick);
+
+  session = new ChatSession({
+    selfId: makeClientId(),
+    nick: myNick,
+    ttlMs: TTL_MS,
+    cooldownMs: COOLDOWN_MS,
+  });
+
+  updateNickUI();
+  updateOnline([]);
+  addSystem(`Добро пожаловать! Вы в чате как ${myNick}`);
+  hideNickModal();
+  connectBroker();
+
+  clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(publishPresence, HEARTBEAT_MS);
+  clearInterval(tickTimer);
+  tickTimer = setInterval(() => {
+    if (!session) return;
+    renderActions(session.tick(Date.now()));
+  }, TICK_MS);
+
+  els.input.focus();
+}
+
+// ---------- Модалка ника ----------
+
+function showNickModal(mode) {
+  nickModalMode = mode;
+  els.nickTitle.textContent = mode === 'first' ? 'Как вас зовут?' : 'Сменить ник';
+  els.nickSubmit.textContent = mode === 'first' ? 'Войти в чат' : 'Сохранить';
+  els.nickInput.value = mode === 'change' ? myNick : '';
+  els.nickError.hidden = true;
+  els.nickModal.hidden = false;
+  setTimeout(() => {
+    els.nickInput.focus();
+    els.nickInput.select();
+  }, 30);
+}
+
+function hideNickModal() {
+  els.nickModal.hidden = true;
+}
+
+els.nickForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const nick = normalizeNick(els.nickInput.value);
+  if (!nick) {
+    els.nickError.textContent = 'Введите никнейм (до 24 символов)';
+    els.nickError.hidden = false;
+    els.nickInput.focus();
+    return;
+  }
+
+  if (!session) {
+    startChat(nick);
+    return;
+  }
+
+  const old = session.nick;
+  const res = session.setNick(nick);
+  if (!res.ok) {
+    els.nickError.textContent = 'Введите никнейм (до 24 символов)';
+    els.nickError.hidden = false;
+    return;
+  }
+  myNick = res.nick;
+  store.setNick(myNick);
+  hideNickModal();
+  updateNickUI();
+  updateOnline(session.peers());
+  if (old !== res.nick) addSystem(`Вы теперь ${res.nick}`);
+  publishPresence();
+  els.input.focus();
+});
+
+els.nickInput.addEventListener('input', () => {
+  els.nickError.hidden = true;
+});
+
+els.nickModal.addEventListener('click', (e) => {
+  if (e.target === els.nickModal && session) hideNickModal();
+});
+
+els.nickBtn.addEventListener('click', () => {
+  showNickModal(session ? 'change' : 'first');
+});
+
+// ---------- Composer ----------
+
+function autoGrow() {
+  els.input.style.height = 'auto';
+  els.input.style.height = `${Math.min(els.input.scrollHeight, 140)}px`;
+}
+
+function updateCounter() {
+  const n = [...els.input.value].length;
+  els.counter.hidden = n === 0;
+  els.counter.textContent = `${n}/${MAX_TEXT}`;
+  els.counter.classList.toggle('over', n > MAX_TEXT);
+}
+
+function shake() {
+  const wrap = els.input.closest('.input-wrap');
+  if (!wrap) return;
+  wrap.classList.remove('shake');
+  void wrap.offsetWidth;
+  wrap.classList.add('shake');
+}
+
+function sendCurrent() {
+  if (!session) return;
+  if (!activeClient?.connected) {
+    toast('Нет соединения — сообщение не отправлено');
+    return;
+  }
+
+  const res = session.prepareSend(els.input.value, Date.now());
+  if (!res.ok) {
+    if (res.reason === 'cooldown') {
+      toast('Не так быстро — подождите секунду');
+      shake();
+    } else if (res.reason === 'too_long') {
+      toast('Слишком длинное сообщение (макс. 1000 символов)');
+    } else {
+      els.input.focus();
+    }
+    return; // текст остаётся в поле
+  }
+
+  addMessage(res.message, true);
+  scrollToBottom();
+  els.newMsgBtn.hidden = true;
+  els.input.value = '';
+  autoGrow();
+  updateCounter();
+  if (emojiOpen) setEmojiOpen(false);
+  activeClient.publish(TOPIC, res.payload, { qos: 0, retain: false });
+  els.input.focus();
+}
+
+els.input.addEventListener('input', () => {
+  autoGrow();
+  updateCounter();
+});
+
+els.input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    sendCurrent();
+  }
+});
+
+els.composer.addEventListener('submit', (e) => {
+  e.preventDefault();
+  sendCurrent();
+});
+
+// ---------- Прокрутка ----------
+
+els.messages.addEventListener('scroll', () => {
+  if (nearBottom()) els.newMsgBtn.hidden = true;
+});
+
+els.newMsgBtn.addEventListener('click', () => {
+  els.newMsgBtn.hidden = true;
+  scrollToBottom();
+});
+
+// ---------- Онлайн-панель ----------
+
+els.onlineBtn.addEventListener('click', () => {
+  setOnlinePanel(els.onlinePanel.hidden);
+});
+
+document.addEventListener('click', (e) => {
+  if (els.onlinePanel.hidden) return;
+  if (els.onlinePanel.contains(e.target) || els.onlineBtn.contains(e.target)) return;
+  setOnlinePanel(false);
+});
+
+// ---------- Эмодзи ----------
+
+function buildEmojiPanel() {
+  els.emojiPanel.replaceChildren(...EMOJIS.map((em) => {
+    const b = el('button', 'emoji-btn', em);
+    b.type = 'button';
+    b.setAttribute('aria-label', `Эмодзи ${em}`);
+    b.addEventListener('click', () => insertEmoji(em));
+    return b;
+  }));
+}
+
+function setEmojiOpen(open) {
+  emojiOpen = Boolean(open);
+  els.emojiPanel.hidden = !emojiOpen;
+  els.emojiBtn.setAttribute('aria-expanded', String(emojiOpen));
+  if (emojiOpen) requestAnimationFrame(() => { if (nearBottom()) scrollToBottom(); });
+}
+
+function insertEmoji(em) {
+  const v = els.input.value;
+  if ([...v].length + [...em].length > MAX_TEXT) {
+    toast('Достигнут лимит 1000 символов');
+    return;
+  }
+  const start = els.input.selectionStart ?? v.length;
+  const end = els.input.selectionEnd ?? start;
+  els.input.value = v.slice(0, start) + em + v.slice(end);
+  const pos = start + em.length;
+  try { els.input.setSelectionRange(pos, pos); } catch { /* ignore */ }
+  els.input.focus();
+  autoGrow();
+  updateCounter();
+}
+
+els.emojiBtn.addEventListener('click', () => setEmojiOpen(!emojiOpen));
+
+// ---------- Тема ----------
+
+function applyTheme(theme) {
+  const t = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  els.themeBtn.textContent = t === 'dark' ? '🌙' : '☀️';
+  els.themeBtn.title = t === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему';
+  els.themeBtn.setAttribute('aria-label', els.themeBtn.title);
+  return t;
+}
+
+els.themeBtn.addEventListener('click', () => {
+  const current = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  store.setTheme(applyTheme(current === 'dark' ? 'light' : 'dark'));
+});
+
+// ---------- Звук ----------
+
+function applySound(on) {
+  soundOn = Boolean(on);
+  els.soundBtn.textContent = soundOn ? '🔔' : '🔕';
+  els.soundBtn.setAttribute('aria-pressed', String(soundOn));
+  els.soundBtn.title = soundOn ? 'Звук включён' : 'Звук выключен';
+  els.soundBtn.setAttribute('aria-label', els.soundBtn.title);
+}
+
+function beep() {
+  if (!soundOn) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const t0 = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, t0);
+    osc.frequency.exponentialRampToValueAtTime(1320, t0 + 0.09);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(0.07, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.2);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.22);
+  } catch { /* аудио недоступно */ }
+}
+
+els.soundBtn.addEventListener('click', () => {
+  const on = store.setSound(!soundOn);
+  applySound(on);
+  if (on) beep();
+});
+
+// ---------- Тост / клавиши ----------
+
+function toast(msg) {
+  els.toast.textContent = msg;
+  els.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { els.toast.hidden = true; }, 2200);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!els.nickModal.hidden) {
+    if (session) hideNickModal();
+    return;
+  }
+  if (emojiOpen) {
+    setEmojiOpen(false);
+    return;
+  }
+  if (!els.onlinePanel.hidden) setOnlinePanel(false);
+});
+
+// ---------- Выход со страницы ----------
+
+window.addEventListener('pagehide', () => {
+  if (!session) return;
+  publishBye();
+  try { activeClient?.end(); } catch { /* ignore */ }
+});
+
+// ---------- Инициализация ----------
+
+function init() {
+  applyTheme(store.getTheme());
+  applySound(store.getSound());
+  buildEmojiPanel();
+  setStatus('connecting', 'Подключение…');
+  updateNickUI();
+
+  if (myNick) {
+    startChat(myNick);
+  } else {
+    showNickModal('first');
+  }
+}
+
+init();
