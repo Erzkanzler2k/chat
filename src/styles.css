@@ -35,6 +35,7 @@
 }
 
 html[data-theme="dark"] {
+  color-scheme: dark;
   --page-bg: #0a1017;
   --bg: #0e1621;
   --bg-glow: rgba(100, 181, 239, 0.05);
@@ -81,6 +82,7 @@ html[data-theme="dark"] {
 }
 
 html[data-theme="light"] {
+  color-scheme: light;
   --page-bg: #cfdbe6;
   --bg: #e6eef5;
   --bg-glow: rgba(28, 122, 201, 0.05);

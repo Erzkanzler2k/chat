@@ -403,3 +403,13 @@ flex-shrink сжимал панель до min-content (высота вклад�
 - Тесты: `format.test.js` (стикер gif/png/direct/lottie, gif-embed image/thumbnail, вложение-PNG,
   mp4/pdf-негативы), `history-fetch.test.js` (новые поля нормализации). Итого 71/71.
 - Веб не менялся (URL-медиа уже поддержаны `detectMedia` + `.media-img`), мост перезапущен.
+
+## T19 — Светлая тема на тёмной ОС: тёмное поле ввода — ГОТОВО
+
+Жалоба (скриншот): в светлой теме поле ввода (textarea) тёмное, плейсхолдер почти не виден.
+Причина: `<meta name="color-scheme" content="dark light">` без CSS-свойства `color-scheme` на темах —
+при prefers-color-scheme: dark браузер рисовал нативные контролы (textarea/input/скроллбары) в
+тёмной UA-палитре, хотя токены темы светлые (в тестах Playwright colorScheme был light — не ловилось).
+Фикс: `html[data-theme="dark"] { color-scheme: dark; }`, `html[data-theme="light"] { color-scheme: light; }`;
+`styles.css?v=22`. Проверка: Playwright с colorScheme=dark, тема light → computed color-scheme light,
+фон textarea прозрачный, плейсхолдер читаемый (скриншот композера).
