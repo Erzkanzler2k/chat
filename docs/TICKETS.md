@@ -74,3 +74,26 @@ cooldown, смена ника, bye неизвестного id).
   `https://erzkanzler2k.github.io/chat/` (два контекста, сообщение туда-обратно, онлайн-список).
 - `verify-before-done`: `npm test`, `npm run test:e2e`, живой E2E, отсутствие секретов.
 - Коммит: `T4: README, деплой на GitHub Pages, продакшн-проверка` (+ handoff в ответе).
+
+## T5 — История сообщений в вебе (клиент) — ГОТОВО
+
+Статус: выполнено. `core.js`: `HISTORY_TOPIC_PREFIX`, `historyTopic(id)`, разбор `{t:'he',count}`;
+`chat.js`: `historyTopic()`, `historyLoaded`, `handleHistoryPayload` (history/history-end, дедуп,
+игнор после he); `app.js`: подписка на `[TOPIC, hist/<selfId>]`, рендер истории без звука с
+разделителем; `styles.css`: `.history-sep`. Тесты: 35 юнит-тестов веба, E2E обновлён
+(уникальный `#runId`, относительные счётчики онлайна под запущенный мост) — локально OK.
+
+## T6 — Discord-мост (бот) — ГОТОВО (код, тесты, доки)
+
+Статус: выполнено. `bridge/`: `src/config.js`, `src/format.js`, `src/bridge.js` (чистая логика),
+`src/discord-adapter.js` (discord.js), `src/index.js` (раннер: Discord + MQTT + heartbeat),
+`erz2k-chat-bridge.service`, `test/*.test.js` (20 тестов, red→green), `package.json`
+(discord.js ^14.28.1, mqtt ^5.18.0). Доки: `docs/DISCORD-BOT-SETUP.md`, README, SPEC.
+`npm test` — 55/55. Коммит: `T6: Discord-мост ...`.
+
+## T7 — Живая настройка бота, systemd и прод-проверка — ОЖИДАЕТ ПОЛЬЗОВАТЕЛЯ
+
+Пользователь создаёт приложение бота по `docs/DISCORD-BOT-SETUP.md` и кладёт токен/ID канала
+в `~/.config/erz2k-chat-bridge.env` (600). Далее: установка `erz2k-chat-bridge.service`,
+проверка логов, живой тест (веб → Discord, Discord → веб человеком, история новому контексту),
+повторный прод-E2E с запущенным мостом, `verify-before-done`, handoff.

@@ -1,7 +1,8 @@
-# Erz2K Чат — онлайн без регистрации
+# Erz2K Чат — онлайн без регистрации, с историей
 
 Мини-чат в браузере: открыл страницу → ввёл никнейм → общаешься с теми, кто сейчас онлайн.
-Без аккаунтов, паролей, базы данных и истории сообщений.
+Без аккаунтов и паролей. История хранится в канале Discord через бот-мост: зашедший позже
+видит последние сообщения, даже если во время разговора был офлайн.
 
 **Живая версия:** https://erzkanzler2k.github.io/chat/
 
@@ -13,10 +14,16 @@
   основной `wss://broker.emqx.io:8084/mqtt`, резервный `wss://broker.hivemq.com:8884/mqtt`.
   QoS 0, `retain: false` — брокер не хранит сообщения, доставляет только подписчикам онлайн.
 - **Одна общая комната:** топик `erz2k-chat/v1/lobby`.
+- **История и Discord-мост:** бот на этом ПК (systemd-сервис) сидит в канале Discord и
+  подключён к MQTT. Веб → Discord: бот пишет `**Ник** · ЧЧ:ММ` + текст. Discord → веб:
+  сообщения людей из канала приходят в веб от их ника (боты/вебхуки/служебные — игнор;
+  упоминания `<@id>` → `@ник`, вложения → `[файл: имя]`). Канал Discord — хранилище истории:
+  новому посетителю сайта бот присылает последние `HISTORY_LIMIT` сообщений (по умолчанию 50)
+  в персональный MQTT-топик `erz2k-chat/v1/hist/<clientId>`, без звука.
 - **Никнейм хранится в браузере** (`localStorage`: `erz2kchat.nick`); там же тема
   (`erz2kchat.theme`) и звук (`erz2kchat.sound`).
 - **Онлайн-присутствие:** heartbeat каждые 4 с, запись живёт 12 с; при закрытии вкладки
-  отправляется `bye`. Свой ник можно сменить в шапке.
+  отправляется `bye`. Свой ник можно сменить в шапке. Мост виден в онлайне как «Discord».
 
 ## Возможности
 
@@ -25,6 +32,9 @@
   смена ника, переключатель темы (тёмная/светлая), звук (вкл/выкл).
 - Лента: автор, `ЧЧ:ММ`, «пузыри», системные строки «X в чате» / «X покидает чат» /
   «X теперь Y»; `@упоминания` подсвечиваются, упоминание своего ника — акцентом.
+- **История при входе:** разделитель «История чата — последние сообщения» + последние
+  сообщения из канала Discord с исходными авторами и временем; без звука и без
+  «новых сообщений»; повторная доставка истории не плодит дубли.
 - Composer: `Enter` — отправить, `Shift+Enter` — перенос строки, автовысота, лимит
   1000 символов со счётчиком, пауза 1 с между сообщениями (текст не теряется),
   панель эмодзи.
@@ -36,9 +46,11 @@
 ## Приватность и ограничения
 
 - **Сообщения публичны для всех, кто знает брокер и топик.** Это чат «без авторизации»:
-  не отправляйте секреты, пароли и личные данные.
-- **Истории нет.** Новый участник видит только сообщения, отправленные после его входа;
-  перезагрузка страницы очищает ленту. В localStorage живут только ник, тема и звук.
+  не отправляйте секреты, пароли и личные данные. Сообщения также дублируются в канал Discord.
+- **История хранится в канале Discord**, а не в браузере и не на сайте: локально в
+  `localStorage` живут только ник, тема и звук; сама лента в браузере — только текущая сессия.
+- Пока ПК/бот выключены, веб-чат работает онлайн через MQTT, но в Discord ничего не
+  транслируется и история не пополняется.
 - Нет личных сообщений, комнат, файлов, модерации и админки.
 
 ## Запуск локально
@@ -56,8 +68,8 @@ npx serve .
 ## Тесты
 
 ```bash
-npm install            # ставит только devDependency playwright-core (для E2E)
-npm test               # 31 юнит-тест (node:test): core.js + chat.js
+npm install            # devDependency playwright-core (для E2E)
+npm test               # 55 юнит-тестов (node:test): веб (core, chat) + мост (format, config, bridge)
 npm run test:e2e       # E2E: два браузера через реальный брокер, локальный сервер статики
 E2E_URL=https://erzkanzler2k.github.io/chat/ npm run test:e2e   # то же против прода
 ```
@@ -67,34 +79,74 @@ E2E-сценарий (`tests/e2e.mjs`) проверяет: вход по ник�
 блокировку cooldown с сохранением текста, эмодзи-панель, темы/звук, сохранение ника и темы
 после перезагрузки, отсутствие горизонтального скролла на 390px, выход участника и
 обновление счётчика онлайн, отсутствие внешних HTTP-запросов (CDN) и ошибок страницы.
+Тексты прогона уникальны (суффикс `#xxxx`), а счётчики онлайн считаются относительно
+базового значения — E2E проходит и когда рядом запущен Discord-мост.
 Chromium берётся из `~/.cache/ms-playwright` (или `CHROMIUM_PATH`).
+
+## Discord-бот (мост)
+
+Настройка бота — пошагово: [`docs/DISCORD-BOT-SETUP.md`](docs/DISCORD-BOT-SETUP.md)
+(создать приложение, включить Message Content Intent, пригласить бота, сохранить токен в
+`~/.config/erz2k-chat-bridge.env`, запустить systemd-сервис).
+
+```bash
+# зависимости моста (discord.js + mqtt)
+npm --prefix bridge install
+
+# ручной запуск (без systemd)
+cd bridge && node --env-file ~/.config/erz2k-chat-bridge.env src/index.js
+
+# как сервис (автозапуск, перезапуск при падении)
+cp bridge/erz2k-chat-bridge.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now erz2k-chat-bridge.service
+journalctl --user -u erz2k-chat-bridge -n 30 --no-pager
+
+# тесты логики моста
+npm --prefix bridge test
+```
+
+Секретов в репозитории нет: токен читается только из `~/.config/erz2k-chat-bridge.env`
+(права 600) через `EnvironmentFile=`/`--env-file`; в репо лежит только `.service`-шаблон.
 
 ## Структура
 
 ```
 index.html            разметка: шапка, лента, composer, эмодзи, модалка ника, тост
 src/styles.css        тёмная/светлая темы на CSS-переменных, адаптив
-src/core.js           чистые функции: ник/текст, encode/parse payload, PresenceTracker,
-                      RateLimiter, splitMentions, formatTime, хранилище
-src/chat.js           ChatSession: состояние сессии и действия для UI
-src/app.js            DOM-обвязка + MQTT-транспорт (mqtt.js, фолбэк брокеров, reconnect)
+src/core.js           чистые функции: ник/текст, encode/parse payload (p/m/b/he),
+                      PresenceTracker, RateLimiter, splitMentions, formatTime,
+                      хранилище, historyTopic
+src/chat.js           ChatSession: состояние сессии, действия для UI, история
+src/app.js            DOM-обвязка + MQTT-транспорт (mqtt.js, фолбэк брокеров, reconnect),
+                      подписка на основной топик и персональный топик истории
 vendor/mqtt.min.js    mqtt.js 5.18.0 (браузерная сборка, MIT) + vendor/mqtt.LICENSE
 tests/core.test.js    юнит-тесты core.js (node:test)
 tests/chat.test.js    юнит-тесты ChatSession (node:test)
 tests/e2e.mjs         Playwright-сценарий приёмки
+bridge/src/config.js  разбор и валидация окружения моста
+bridge/src/format.js  чистые преобразования web ↔ Discord
+bridge/src/bridge.js  BridgeCore: relay, presence, история, дедуп (без сети/discord.js)
+bridge/src/discord-adapter.js  обёртка discord.js (логин, канал, нормализация сообщений)
+bridge/src/index.js   раннер моста (Discord + MQTT + heartbeat)
+bridge/erz2k-chat-bridge.service  шаблон user-юнита systemd
+bridge/test/*.test.js юнит-тесты моста (node:test)
 docs/SPEC.md          спецификация: цели, границы, протокол, критерии приёмки
 docs/TICKETS.md       тикеты и их статус
+docs/DISCORD-BOT-SETUP.md  пошаговая настройка бота
 ```
 
 ## Протокол MQTT
 
 Топик `erz2k-chat/v1/lobby`, payload — JSON, QoS 0, `retain: false`, ≤ 8192 байт.
+Персональный топик истории: `erz2k-chat/v1/hist/<clientId>` (подписывается клиент).
 
 | `t` | Назначение | Поля |
 |---|---|---|
 | `p` | присутствие / heartbeat | `id` (clientId), `nick` (1..24) |
 | `m` | сообщение | `id` (messageId), `from` (clientId), `nick`, `text` (1..1000), `ts` (мс) |
 | `b` | выход | `id` (clientId) |
+| `he` | конец истории (только в hist-топике) | `count` (0..10000) |
 
 ## Деплой
 

@@ -1,0 +1,157 @@
+#!/usr/bin/env node
+/**
+ * Раннер моста веб-чат ↔ Discord.
+ * Конфиг — из окружения (см. bridge/src/config.js и docs/DISCORD-BOT-SETUP.md).
+ *   DISCORD_TOKEN        — токен бота (обязателен, не коммитить!)
+ *   DISCORD_CHANNEL_ID   — ID текстового канала Discord (обязателен)
+ *   MQTT_URL, MQTT_TOPIC, HISTORY_LIMIT, BRIDGE_NICK — необязательные
+ */
+
+import mqtt from 'mqtt';
+
+import { parseConfig } from './config.js';
+import { BridgeCore } from './bridge.js';
+import { startDiscord } from './discord-adapter.js';
+
+const log = console;
+
+function truncate(s, n) {
+  const cps = [...String(s ?? '')];
+  return cps.length > n ? `${cps.slice(0, n).join('')}…` : cps.join('');
+}
+
+let cfg;
+try {
+  cfg = parseConfig(process.env);
+} catch (err) {
+  console.error('[bridge]', err?.message || err);
+  process.exit(1);
+}
+
+const core = new BridgeCore({
+  topic: cfg.topic,
+  historyTopicPrefix: cfg.historyTopicPrefix,
+  bridgeId: cfg.bridgeId,
+  bridgeNick: cfg.bridgeNick,
+  historyLimit: cfg.historyLimit,
+  ttlMs: cfg.ttlMs,
+});
+
+let client = null;
+let discordCtx = null;
+let heartbeatTimer = null;
+let stopping = false;
+
+/** Публикуем только когда соединение живо (presence не копим в очереди). */
+function publish(topic, payload) {
+  if (client?.connected) client.publish(topic, payload, { qos: 0, retain: false });
+}
+
+async function sendHistory(discord, peerId) {
+  try {
+    const recent = await discord.fetchHistory(cfg.historyLimit);
+    const { topic, payloads } = core.buildHistoryPayloads(recent, peerId);
+    for (const p of payloads) publish(topic, p);
+    log.log?.(`[bridge] история для ${peerId}: ${payloads.length - 1} сообщ.`);
+  } catch (err) {
+    log.error?.('[bridge] не удалось отправить историю:', err?.message || err);
+  }
+}
+
+async function handleMqttActions(actions) {
+  for (const a of actions) {
+    if (a.type === 'discord-send') {
+      try {
+        await discordCtx.send(a.content);
+        log.log?.(`[bridge] веб → Discord: ${truncate(a.content.replace(/\n/g, ' '), 90)}`);
+      } catch (err) {
+        log.error?.('[bridge] не удалось отправить в Discord:', err?.message || err);
+      }
+    } else if (a.type === 'send-history') {
+      log.log?.(`[bridge] новый участник ${a.peerId} — отправляю историю`);
+      sendHistory(discordCtx, a.peerId);
+    } else if (a.type === 'web-publish' || a.type === 'publish') {
+      publish(a.topic, a.payload);
+    }
+  }
+}
+
+async function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
+  log.log?.(`[bridge] ${signal}: остановка…`);
+  clearInterval(heartbeatTimer);
+  try {
+    publish(cfg.topic, core.byeText());
+  } catch { /* ignore */ }
+  try {
+    client?.end();
+  } catch { /* ignore */ }
+  try {
+    await discordCtx?.destroy();
+  } catch { /* ignore */ }
+  setTimeout(() => process.exit(0), 400).unref();
+}
+
+process.on('SIGINT', () => { shutdown('SIGINT'); });
+process.on('SIGTERM', () => { shutdown('SIGTERM'); });
+
+async function main() {
+  // 1. Discord: логин, ready, проверка канала
+  discordCtx = await startDiscord({
+    token: cfg.token,
+    channelId: cfg.channelId,
+    log,
+    onMessage: (dm) => {
+      const actions = core.handleDiscordMessage(dm);
+      for (const a of actions) publish(a.topic, a.payload);
+      if (actions.length) {
+        log.log?.(`[bridge] Discord → веб: ${dm.authorName}: ${truncate(dm.content, 60)}`);
+      }
+    },
+  });
+
+  // 2. MQTT
+  client = mqtt.connect(cfg.brokerUrl, {
+    clientId: `br-${Math.random().toString(36).slice(2, 12)}`,
+    clean: true,
+    keepalive: 30,
+    reconnectPeriod: 3000,
+    connectTimeout: 10000,
+  });
+
+  client.on('connect', () => {
+    log.log?.(`[bridge] MQTT подключён: ${cfg.brokerUrl} (топик ${cfg.topic})`);
+    client.subscribe(cfg.topic, { qos: 0 }, (err) => {
+      if (err) log.error?.('[bridge] subscribe:', err?.message || err);
+    });
+    // сразу объявляем присутствие моста
+    for (const a of core.heartbeat(Date.now())) publish(a.topic, a.payload);
+  });
+  client.on('reconnect', () => log.warn?.('[bridge] MQTT: переподключение…'));
+  client.on('close', () => {
+    if (!stopping) log.warn?.('[bridge] MQTT: соединение закрыто');
+  });
+  client.on('error', (err) => log.error?.('[bridge] MQTT error:', err?.message || err));
+  client.on('message', (topic, payload) => {
+    if (topic !== cfg.topic) return;
+    const actions = core.handleMqttMessage(topic, payload, Date.now());
+    if (actions.length) {
+      handleMqttActions(actions).catch((err) => log.error?.('[bridge] action error:', err?.message || err));
+    }
+  });
+
+  handleMqttActions(core.heartbeat(Date.now())).catch(() => {});
+  heartbeatTimer = setInterval(() => {
+    handleMqttActions(core.heartbeat(Date.now())).catch(() => {});
+  }, cfg.heartbeatMs);
+
+  log.log?.(
+    `[bridge] запущен: канал ${cfg.channelId}, история ${cfg.historyLimit} сообщ., ник моста «${cfg.bridgeNick}»`,
+  );
+}
+
+main().catch((err) => {
+  log.error?.('[bridge] фатально:', err?.message || err);
+  process.exit(1);
+});
