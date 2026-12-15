@@ -13,6 +13,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import dns from 'node:dns/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
@@ -338,11 +339,23 @@ async function main() {
   fs.mkdirSync(ARTIFACTS, { recursive: true });
   const prefix = path.join(ARTIFACTS, process.env.E2E_URL ? 'live' : 'local');
 
+  // Если у хоста есть AAAA, а IPv6 на машине не работает, Chromium виснет на IPv6-адресе.
+  // Для живого режима резолвим хост в IPv4 и подсказываем адрес браузеру.
+  const launchArgs = ['--no-sandbox'];
+  if (process.env.E2E_URL) {
+    try {
+      const host = new URL(baseUrl).hostname;
+      const { address } = await dns.lookup(host, { family: 4 });
+      launchArgs.push(`--host-resolver-rules=MAP ${host} ${address}`);
+      log(`IPv4-подсказка для chromium: ${host} → ${address}`);
+    } catch { /* fallback: без правила */ }
+  }
+
   log(`chromium: ${findChromium()}`);
   const browser = await chromium.launch({
     executablePath: findChromium(),
     headless: true,
-    args: ['--no-sandbox'],
+    args: launchArgs,
   });
 
   try {
