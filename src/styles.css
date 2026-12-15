@@ -857,8 +857,10 @@ html[data-theme="light"] #themeBtn .icon-moon { display: none; }
 .bubble.media-bubble .time { align-self: flex-end; margin: 0 4px 0 0; }
 
 /* ---------- Кастомные эмодзи Discord (инлайн в тексте + вкладка «Сервер») ---------- */
-.emoji-img { display: inline-block; width: 22px; height: 22px; object-fit: contain; vertical-align: -4px; margin: 0 1px; }
+.emoji-img { display: inline-block; width: 26px; height: 26px; object-fit: contain; vertical-align: -6px; margin: 0 1px; }
+.bubble-text.only-emoji { font-size: 40px; line-height: 1.25; }
+.bubble-text.only-emoji .emoji-img { width: 52px; height: 52px; vertical-align: middle; margin: 0 2px; }
 .srv-emoji-btn { display: grid; place-items: center; padding: 4px; border-radius: 10px; transition: background 0.15s var(--ease-out), transform 0.15s var(--ease-out); }
 .srv-emoji-btn:hover { background: var(--hover); }
 .srv-emoji-btn:active { transform: scale(0.88); }
-.srv-emoji-btn img { width: 30px; height: 30px; object-fit: contain; pointer-events: none; }
+.srv-emoji-btn img { width: 34px; height: 34px; object-fit: contain; pointer-events: none; }

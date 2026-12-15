@@ -263,6 +263,16 @@ function addMessage(m, own, { animate = true } = {}) {
         appendTextWithEmoji(textEl, seg.value);
       }
     }
+    // сообщение только из эмодзи (кастомных или Unicode) → крупный «jumbo»-рендер
+    const onlyEmoji = segments.length > 0 && segments.every((seg) => {
+      if (seg.type === 'mention') return false;
+      const parts = splitDiscordEmoji(seg.value);
+      return parts.length > 0 && parts.every((p) => (
+        p.type === 'emoji'
+        || (p.type === 'text' && /^(?:\p{Extended_Pictographic}|\uFE0F|\u200D|\s)+$/u.test(p.value))
+      ));
+    });
+    if (onlyEmoji) textEl.classList.add('only-emoji');
     bubble.append(textEl);
   }
 
