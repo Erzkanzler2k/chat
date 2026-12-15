@@ -10,8 +10,8 @@ import {
   formatTime,
   normalizeNick,
   MAX_TEXT,
-} from './core.js?v=12';
-import { ChatSession } from './chat.js?v=12';
+} from './core.js?v=13';
+import { ChatSession } from './chat.js?v=13';
 
 const TOPIC = 'erz2k-chat/v1/lobby';
 const HEARTBEAT_MS = 4000;
@@ -191,28 +191,31 @@ function addMessage(m, own, { animate = true } = {}) {
   }
 
   const body = el('div', 'msg-body');
+  const bubble = el('div', 'bubble');
 
-  if (!grouped) {
-    const meta = el('div', 'meta');
-    if (!own) meta.append(el('span', 'author', m.nick));
-
-    const time = el('time', 'time', formatTime(m.ts));
-    try {
-      time.dateTime = new Date(m.ts).toISOString();
-    } catch { /* некорректный ts — не критично */ }
-    meta.append(time);
-    body.append(meta);
+  // Telegram-стиль: имя автора (у первого в группе) и время — внутри пузыря
+  if (!own && !grouped) {
+    const author = el('span', 'author', m.nick);
+    author.style.setProperty('--author-h', String(hue(m.nick)));
+    bubble.append(author);
   }
 
-  const bubble = el('div', 'bubble');
+  const textEl = el('div', 'bubble-text');
   const segments = splitMentions(m.text, session ? session.nick : '');
   for (const seg of segments) {
     if (seg.type === 'mention') {
-      bubble.append(el('span', `mention${seg.self ? ' self' : ''}`, seg.value));
+      textEl.append(el('span', `mention${seg.self ? ' self' : ''}`, seg.value));
     } else {
-      bubble.append(document.createTextNode(seg.value));
+      textEl.append(document.createTextNode(seg.value));
     }
   }
+  bubble.append(textEl);
+
+  const time = el('time', 'time', formatTime(m.ts));
+  try {
+    time.dateTime = new Date(m.ts).toISOString();
+  } catch { /* некорректный ts — не критично */ }
+  bubble.append(time);
 
   body.append(bubble);
   row.append(body);
