@@ -46,7 +46,7 @@ test('normalizeDiscordMessage: summary из discord.js-подобного соо
     assert.deepEqual(n, {
       id: '1001', channelId: '999', type: 0, authorId: '42', authorName: 'user1',
       bot: false, webhookId: null, content: 'msg 1', createdTimestamp: 1700000001000,
-      mentions: [], attachments: [],
+      mentions: [], attachments: [], stickers: [], embeds: [],
     });
   });
 });

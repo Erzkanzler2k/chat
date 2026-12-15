@@ -22,8 +22,24 @@ export function normalizeDiscordMessage(msg) {
   const atts = msg.attachments;
   if (atts) {
     const iterable = typeof atts.values === 'function' ? [...atts.values()] : [...atts];
-    attachments = iterable.map((a) => ({ name: a?.name || '' }));
+    attachments = iterable.map((a) => ({
+      name: a?.name || '',
+      url: a?.url || '',
+      contentType: a?.contentType || '',
+    }));
   }
+
+  const stickers = Array.isArray(msg.stickers)
+    ? msg.stickers.map((s) => ({ id: s?.id || '', format: s?.format ?? 1, url: s?.url || '' }))
+    : [];
+  const embeds = Array.isArray(msg.embeds)
+    ? msg.embeds.map((e) => ({
+      imageUrl: e?.image?.url || '',
+      thumbnailUrl: e?.thumbnail?.url || '',
+      url: e?.url || '',
+      type: e?.type || '',
+    }))
+    : [];
 
   return {
     id: msg.id,
@@ -37,6 +53,8 @@ export function normalizeDiscordMessage(msg) {
     createdTimestamp: msg.createdTimestamp,
     mentions,
     attachments,
+    stickers,
+    embeds,
   };
 }
 

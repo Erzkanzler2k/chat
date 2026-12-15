@@ -32,6 +32,41 @@ function cleanAttachmentName(name) {
  * Игнорирует ботов, вебхуки, служебные типы (кроме обычных и ответов), пустые
  * сообщения и невалидные поля. Упоминания <@id> → @ник, вложения → [файл: имя].
  */
+const MEDIA_URL_RE = /^https?:\/\/\S+\.(gif|png|jpe?g|webp)(\?\S*)?$/i;
+
+function mediaUrlOrNull(u) {
+  const s = String(u ?? '').trim();
+  if (!s || /\s/.test(s)) return null;
+  return MEDIA_URL_RE.test(s) ? s : null;
+}
+
+/** Медиа из Discord: нативный стикер, gif-embed (Tenor) или картинка-вложение → URL картинки. */
+function discordMediaUrl(dm) {
+  for (const st of dm.stickers || []) {
+    const fmt = Number(st?.format);
+    if (fmt === 3) continue; // Lottie как <img> не показать
+    const ext = fmt === 4 ? 'gif' : 'png';
+    const direct = mediaUrlOrNull(st?.url);
+    if (direct) return direct;
+    if (st?.id) return `https://media.discordapp.net/stickers/${st.id}.${ext}?size=160`;
+  }
+  for (const e of dm.embeds || []) {
+    const u = mediaUrlOrNull(e?.imageUrl) || mediaUrlOrNull(e?.thumbnailUrl);
+    if (u) return u;
+  }
+  for (const a of dm.attachments || []) {
+    if (!a) continue;
+    const ct = String(a.contentType || '').toLowerCase();
+    const name = String(a.name || '').toLowerCase();
+    const looksImage = ct.startsWith('image/') || /\.(gif|png|jpe?g|webp)$/.test(name);
+    if (looksImage) {
+      const u = mediaUrlOrNull(a.url);
+      if (u) return u;
+    }
+  }
+  return null;
+}
+
 export function toWebMessage(dm, { fromId = 'discord' } = {}) {
   if (!dm || typeof dm !== 'object') return null;
   if (dm.bot || dm.webhookId) return null;
@@ -53,7 +88,13 @@ export function toWebMessage(dm, { fromId = 'discord' } = {}) {
     .trim();
 
   const files = (dm.attachments || []).map((a) => `[файл: ${cleanAttachmentName(a?.name)}]`);
-  if (files.length) text = text ? `${text}\n${files.join('\n')}` : files.join('\n');
+  if (!text) {
+    const media = discordMediaUrl(dm);
+    if (media) text = media;
+    else if (files.length) text = files.join('\n');
+  } else if (files.length) {
+    text = `${text}\n${files.join('\n')}`;
+  }
   if (!text) return null;
 
   const cps = [...text];

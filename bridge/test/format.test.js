@@ -182,3 +182,27 @@ test('toHistoryMessage: своё эхо бота распознаётся, чу�
   // вебхук и обычный бот — null
   assert.equal(toHistoryMessage(dm({ webhookId: '1', content: '**Аня** · 09:07\nx' }), { selfBotId }), null);
 });
+
+// ---------- Медиа из Discord: стикеры, gif-embed, картинки-вложения ----------
+
+test('toWebMessage: нативный Discord-стикер → URL картинки (gif/png), lottie — игнор', () => {
+  const gif = toWebMessage(dm({ content: '', stickers: [{ id: '111', format: 4 }] }));
+  assert.equal(gif.text, 'https://media.discordapp.net/stickers/111.gif?size=160');
+  const png = toWebMessage(dm({ content: '', stickers: [{ id: '222', format: 1 }] }));
+  assert.equal(png.text, 'https://media.discordapp.net/stickers/222.png?size=160');
+  const direct = toWebMessage(dm({ content: '', stickers: [{ id: '3', format: 1, url: 'https://media.discordapp.net/stickers/3.png' }] }));
+  assert.equal(direct.text, 'https://media.discordapp.net/stickers/3.png');
+  assert.equal(toWebMessage(dm({ content: '', stickers: [{ id: '444', format: 3 }] })), null);
+});
+
+test('toWebMessage: gif-embed (Tenor) и картинка-вложение → URL картинки', () => {
+  const gif = toWebMessage(dm({ content: '', embeds: [{ imageUrl: 'https://media.tenor.com/abc.gif', type: 'gifv' }] }));
+  assert.equal(gif.text, 'https://media.tenor.com/abc.gif');
+  const thumb = toWebMessage(dm({ content: '', embeds: [{ thumbnailUrl: 'https://media.tenor.com/t.png' }] }));
+  assert.equal(thumb.text, 'https://media.tenor.com/t.png');
+  const img = toWebMessage(dm({ content: '', attachments: [{ name: 'cat.PNG', url: 'https://cdn.discordapp.com/attachments/1/2/cat.png', contentType: 'image/png' }] }));
+  assert.equal(img.text, 'https://cdn.discordapp.com/attachments/1/2/cat.png');
+  // .mp4-embed и pdf-вложение не становятся медиа
+  assert.equal(toWebMessage(dm({ content: '', embeds: [{ imageUrl: 'https://media.tenor.com/a.mp4' }] })), null);
+  assert.equal(toWebMessage(dm({ content: '', attachments: [{ name: 'doc.pdf', url: 'https://cdn.discordapp.com/x.pdf', contentType: 'application/pdf' }] })).text, '[файл: doc.pdf]');
+});

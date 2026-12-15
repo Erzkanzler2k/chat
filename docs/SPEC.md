@@ -385,3 +385,21 @@ flex-shrink сжимал панель до min-content (высота вклад�
 `erz2k-chat-bots.service` остановлен и отключён, юнит и `~/.config/erz2k-chat-bots.env` удалены,
 каталог `bots/` удалён из репозитория, раздел из README убран; `HISTORY_SKIP_IDS` по умолчанию
 пустой (механизм оставлен на будущее). Мост перезапущен, боты исчезли из онлайна (bye).
+
+## T18 — Стикеры и гифки «прям с Discord» (Discord → веб) — ГОТОВО
+
+Пользователь выбрал вариант 1: то, что кидают в Discord (нативные стикеры, гифки из пикера, картинки-вложения),
+должно появляться в веб-чате картинками (включая историю).
+- `bridge/src/history-fetch.js` `normalizeDiscordMessage`: добавлены `stickers` ({id, format, url}),
+  `embeds` ({imageUrl, thumbnailUrl, url, type}), у вложений — `url`, `contentType`.
+- `bridge/src/format.js`: `discordMediaUrl(dm)` + `mediaUrlOrNull` (только http(s)-URL с
+  .gif/.png/.jpg/.jpeg/.webp, опционально ?query): нативный стикер → прямой `url` или
+  `https://media.discordapp.net/stickers/<id>.<gif|png>?size=160` (format 4 gif, 1/2 png,
+  lottie format 3 пропускается); gif-embed (Tenor) → `embed.image.url` или `thumbnailUrl`;
+  вложение-картинка (contentType image/* или расширение) → `attachment.url`. В `toWebMessage`
+  при пустом тексте сообщения медиа-URL становится текстом сообщения (веб-`detectMedia`
+  рендерит его как стикер/гифку/картинку, в т.ч. в истории из канала); текст+вложения
+  работают как раньше `[файл: имя]`; pdf/mp4 и т.п. не медиа. Боты/вебхуки по-прежнему игнор.
+- Тесты: `format.test.js` (стикер gif/png/direct/lottie, gif-embed image/thumbnail, вложение-PNG,
+  mp4/pdf-негативы), `history-fetch.test.js` (новые поля нормализации). Итого 71/71.
+- Веб не менялся (URL-медиа уже поддержаны `detectMedia` + `.media-img`), мост перезапущен.
