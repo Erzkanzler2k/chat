@@ -7,6 +7,11 @@
  *   MQTT_URL, MQTT_TOPIC, HISTORY_LIMIT, BRIDGE_NICK — необязательные
  */
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import mqtt from 'mqtt';
 
 import { parseConfig } from './config.js';
@@ -85,11 +90,34 @@ async function sendHistory(discord, peerId) {
 
 const VOICE_EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'mp4', 'audio/mpeg': 'mp3', 'audio/wav': 'wav' };
 
+const execFileAsync = promisify(execFile);
+
+/** webm/mp4/ogg → mp3 (ffmpeg): Discord показывает встроенный плеер для mp3, а не для webm. */
+async function toMp3(buf, mime) {
+  const base = path.join(os.tmpdir(), `erz2k-voice-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+  const inFile = `${base}.${VOICE_EXT[mime] || 'webm'}`;
+  const outFile = `${base}.mp3`;
+  try {
+    fs.writeFileSync(inFile, buf);
+    await execFileAsync('ffmpeg', ['-y', '-loglevel', 'error', '-i', inFile, '-vn', '-c:a', 'libmp3lame', '-b:a', '64k', outFile], { timeout: 20000 });
+    const out = fs.readFileSync(outFile);
+    return out.length ? out : null;
+  } catch (err) {
+    log.warn?.('[bridge] ffmpeg → mp3 не удался, отправляю исходник:', err?.message || err);
+    return null;
+  } finally {
+    try { fs.unlinkSync(inFile); } catch { /* ignore */ }
+    try { fs.unlinkSync(outFile); } catch { /* ignore */ }
+  }
+}
+
 /** Голосовое из веба: вложение в Discord + медиа-сообщение с CDN-URL обратно в веб. */
 async function forwardVoice(v) {
   try {
-    const buf = Buffer.from(v.data, 'base64');
-    const ext = VOICE_EXT[v.mime] || 'webm';
+    const raw = Buffer.from(v.data, 'base64');
+    const mp3 = await toMp3(raw, v.mime);
+    const buf = mp3 || raw;
+    const ext = mp3 ? 'mp3' : (VOICE_EXT[v.mime] || 'webm');
     const sent = await discordCtx.sendFile(buf, `voice-${Date.now().toString(36)}.${ext}`);
     const att = typeof sent?.attachments?.first === 'function' ? sent.attachments.first() : null;
     if (att?.url && sent?.id) {
