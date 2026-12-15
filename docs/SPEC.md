@@ -440,3 +440,22 @@ UA-палитра ОС сильнее). Теперь `#input` имеет явн�
 Жалоба: инлайн-эмодзи 22px слишком мелкие. Теперь `.emoji-img` 26px в тексте; сообщение,
 состоящее только из эмодзи (кастомных или Unicode), получает `.bubble-text.only-emoji`
 (jumbo: кастомные 52px, Unicode 40px); в пикере «Сервер» иконки 34px. `?v=25` (app/styles).
+
+## T21+T22 — ГИФ-каталог (nekos.best, без ключа), аудио/видео и голосовые — ГОТОВО
+
+- ГИФ: вкладка «ГИФ» — чипы категорий nekos.best (`/api/v2/<cat>?amount=20`, CORS `*`, без ключа;
+  Giphy demo 403, Tenor v1 demo 403 BANNED, Klipy без ключа 404 — проверено) + чип «Свои» (локальные),
+  кэш в памяти, клик шлёт gif-URL; поле «вставь ссылку на гифку/картинку и Enter» для любых внешних
+  гифок (`detectMedia`, тост при невалидной ссылке); `sendMedia` принимает entry или строку-URL.
+- Аудио/видео: `detectMedia` знает `.mp3/.ogg/.wav/.m4a/.flac/.opus/.aac` → kind `audio`,
+  `.mp4/.webm/.mov/.m4v` → kind `video`; `addMessage` рендерит `<audio controls>` / `<video controls playsinline>`
+  (`.media-audio` 260px, `.media-video` 260px). Мост: `MEDIA_URL_RE` и `discordMediaUrl` пропускают
+  аудио/видео-вложения (голосовые Discord `voice-message.ogg` → URL) и `embed.videoUrl`;
+  `history-fetch` нормализует `embeds.videoUrl`. Старый тест «mp4-embed = null» обновлён на видео-URL.
+- Голосовые из веба: кнопка-микрофон в композере (`#voiceBtn`, `.recording` с пульсацией, таймаут 30 с,
+  MediaRecorder → webm/ogg/mp4 opus, min 0.4 с). Байты base64 → MQTT `{t:'vm', id, from, nick, mime, dur, data}`
+  (core `parsePayload` валидирует vm, размер ≤ ~900 КБ обходит MAX_PAYLOAD только для `t:"vm"`; веб-клиенты
+  vm игнорируют). Мост: `handleMqttMessage` → action `discord-voice`, `index.forwardVoice` шлёт вложение
+  в Discord (`sendFile`), затем публикует медиа-сообщение с CDN-URL вложения (ник отправителя) —
+  все и отправитель воспроизводят `<audio>`, в истории тоже (вложение). Дедуп по id, боты/свой from — мимо.
+- Версии: app/core/styles `?v=27`; E2E: nekos.best исключён из внешних запросов, шаг 8c жмёт чип «Свои».

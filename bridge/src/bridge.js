@@ -88,6 +88,13 @@ export class BridgeCore {
       return [];
     }
 
+    if (obj.t === 'vm') {
+      if (obj.from === this.bridgeId) return [];
+      if (this.seenWebIds.has(obj.id)) return [];
+      this.remember(obj.id);
+      return [{ type: 'discord-voice', voice: obj }];
+    }
+
     return [];
   }
 

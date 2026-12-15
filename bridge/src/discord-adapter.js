@@ -45,6 +45,10 @@ export async function startDiscord({ token, channelId, onMessage, log = console 
         allowedMentions: { parse: [], repliedUser: false },
       });
     },
+    async sendFile(buffer, name) {
+      if (!channel) throw new Error('канал Discord ещё не готов');
+      return channel.send({ files: [{ attachment: buffer, name }], allowedMentions: { parse: [] } });
+    },
     async fetchHistory(limit) {
       if (!channel) return [];
       // пагинация по 100: отдаём всю доступную историю канала до limit (новые первыми)

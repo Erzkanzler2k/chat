@@ -35,6 +35,7 @@ export function normalizeDiscordMessage(msg) {
   const embeds = Array.isArray(msg.embeds)
     ? msg.embeds.map((e) => ({
       imageUrl: e?.image?.url || '',
+      videoUrl: e?.video?.url || '',
       thumbnailUrl: e?.thumbnail?.url || '',
       url: e?.url || '',
       type: e?.type || '',

@@ -32,7 +32,9 @@ function cleanAttachmentName(name) {
  * Игнорирует ботов, вебхуки, служебные типы (кроме обычных и ответов), пустые
  * сообщения и невалидные поля. Упоминания <@id> → @ник, вложения → [файл: имя].
  */
-const MEDIA_URL_RE = /^https?:\/\/\S+\.(gif|png|jpe?g|webp)(\?\S*)?$/i;
+const MEDIA_URL_RE = /^https?:\/\/\S+\.(gif|png|jpe?g|webp|mp3|ogg|wav|m4a|flac|opus|aac|mp4|webm|mov|m4v)(\?\S*)?$/i;
+const AUDIO_EXT = /\.(mp3|ogg|wav|m4a|flac|opus|aac)$/i;
+const VIDEO_EXT = /\.(mp4|webm|mov|m4v)$/i;
 
 function mediaUrlOrNull(u) {
   const s = String(u ?? '').trim();
@@ -51,15 +53,16 @@ function discordMediaUrl(dm) {
     if (st?.id) return `https://media.discordapp.net/stickers/${st.id}.${ext}?size=160`;
   }
   for (const e of dm.embeds || []) {
-    const u = mediaUrlOrNull(e?.imageUrl) || mediaUrlOrNull(e?.thumbnailUrl);
+    const u = mediaUrlOrNull(e?.imageUrl) || mediaUrlOrNull(e?.videoUrl) || mediaUrlOrNull(e?.thumbnailUrl);
     if (u) return u;
   }
   for (const a of dm.attachments || []) {
     if (!a) continue;
     const ct = String(a.contentType || '').toLowerCase();
     const name = String(a.name || '').toLowerCase();
-    const looksImage = ct.startsWith('image/') || /\.(gif|png|jpe?g|webp)$/.test(name);
-    if (looksImage) {
+    const looksMedia = ct.startsWith('image/') || ct.startsWith('audio/') || ct.startsWith('video/')
+      || /\.(gif|png|jpe?g|webp|mp3|ogg|wav|m4a|flac|opus|aac|mp4|webm|mov|m4v)$/.test(name);
+    if (looksMedia) {
       const u = mediaUrlOrNull(a.url);
       if (u) return u;
     }

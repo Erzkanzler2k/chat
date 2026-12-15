@@ -202,7 +202,9 @@ test('toWebMessage: gif-embed (Tenor) и картинка-вложение → U
   assert.equal(thumb.text, 'https://media.tenor.com/t.png');
   const img = toWebMessage(dm({ content: '', attachments: [{ name: 'cat.PNG', url: 'https://cdn.discordapp.com/attachments/1/2/cat.png', contentType: 'image/png' }] }));
   assert.equal(img.text, 'https://cdn.discordapp.com/attachments/1/2/cat.png');
-  // .mp4-embed и pdf-вложение не становятся медиа
-  assert.equal(toWebMessage(dm({ content: '', embeds: [{ imageUrl: 'https://media.tenor.com/a.mp4' }] })), null);
+  // .mp4-embed → видео-URL (воспроизводится в вебе), pdf остаётся файлом
+  assert.equal(toWebMessage(dm({ content: '', embeds: [{ imageUrl: 'https://media.tenor.com/a.mp4' }] })).text, 'https://media.tenor.com/a.mp4');
+  // вложение-аудио/голосовое (ogg) → URL для <audio>
+  assert.equal(toWebMessage(dm({ content: '', attachments: [{ name: 'voice-message.ogg', url: 'https://cdn.discordapp.com/attachments/1/2/voice.ogg', contentType: 'audio/ogg' }] })).text, 'https://cdn.discordapp.com/attachments/1/2/voice.ogg');
   assert.equal(toWebMessage(dm({ content: '', attachments: [{ name: 'doc.pdf', url: 'https://cdn.discordapp.com/x.pdf', contentType: 'application/pdf' }] })).text, '[файл: doc.pdf]');
 });

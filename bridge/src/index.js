@@ -10,6 +10,7 @@
 import mqtt from 'mqtt';
 
 import { parseConfig } from './config.js';
+import { encodeMessage } from '../../src/core.js';
 import { BridgeCore } from './bridge.js';
 import { startDiscord } from './discord-adapter.js';
 
@@ -82,6 +83,25 @@ async function sendHistory(discord, peerId) {
   }
 }
 
+const VOICE_EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'mp4', 'audio/mpeg': 'mp3', 'audio/wav': 'wav' };
+
+/** Голосовое из веба: вложение в Discord + медиа-сообщение с CDN-URL обратно в веб. */
+async function forwardVoice(v) {
+  try {
+    const buf = Buffer.from(v.data, 'base64');
+    const ext = VOICE_EXT[v.mime] || 'webm';
+    const sent = await discordCtx.sendFile(buf, `voice-${Date.now().toString(36)}.${ext}`);
+    const att = typeof sent?.attachments?.first === 'function' ? sent.attachments.first() : null;
+    if (att?.url && sent?.id) {
+      const msg = { id: `d:${sent.id}`, from: 'discord', nick: v.nick, text: att.url, ts: Date.now() };
+      publish(cfg.topic, encodeMessage(msg));
+    }
+    log.log?.(`[bridge] голосовое ${v.nick}: ${Math.round(buf.length / 1024)} КБ, ${v.dur} с → Discord`);
+  } catch (err) {
+    log.error?.('[bridge] не удалось переслать голосовое:', err?.message || err);
+  }
+}
+
 async function handleMqttActions(actions) {
   for (const a of actions) {
     if (a.type === 'discord-send') {
@@ -94,6 +114,8 @@ async function handleMqttActions(actions) {
     } else if (a.type === 'send-history') {
       log.log?.(`[bridge] новый участник ${a.peerId} — отправляю историю`);
       enqueueHistory(discordCtx, a.peerId);
+    } else if (a.type === 'discord-voice') {
+      await forwardVoice(a.voice);
     } else if (a.type === 'web-publish' || a.type === 'publish') {
       publish(a.topic, a.payload);
     }

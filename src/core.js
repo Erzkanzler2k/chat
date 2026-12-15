@@ -86,7 +86,9 @@ function toText(raw) {
 export function parsePayload(raw) {
   const text = toText(raw);
   if (text === null) return null;
-  if (new TextEncoder().encode(text).length > MAX_PAYLOAD) return null;
+  const rawBytes = new TextEncoder().encode(text).length;
+  const isVoice = /^\s*\{\s*"t"\s*:\s*"vm"/.test(text);
+  if (rawBytes > MAX_PAYLOAD && !isVoice) return null;
   let obj;
   try {
     obj = JSON.parse(text);
@@ -113,6 +115,19 @@ export function parsePayload(raw) {
     if (!v.ok) return null;
     if (!Number.isFinite(obj.ts) || obj.ts <= 0) return null;
     return { t: 'm', id, from, nick, text: v.text, ts: obj.ts };
+  }
+
+  // голосовое сообщение (веб → мост): {t:'vm', id, from, nick, mime, dur, data}
+  if (obj.t === 'vm') {
+    const id = cleanId(obj.id);
+    const from = cleanId(obj.from);
+    const nick = normalizeNick(obj.nick);
+    if (!id || !from || !nick) return null;
+    if (typeof obj.mime !== 'string' || !/^audio\/[a-z0-9.+-]{1,30}$/i.test(obj.mime)) return null;
+    if (!Number.isFinite(obj.dur) || obj.dur <= 0 || obj.dur > 60) return null;
+    if (typeof obj.data !== 'string' || obj.data.length < 16 || obj.data.length > 800000) return null;
+    if (!/^[A-Za-z0-9+/=]+$/.test(obj.data)) return null;
+    return { t: 'vm', id, from, nick, mime: obj.mime.toLowerCase(), dur: obj.dur, data: obj.data };
   }
 
   // маркер конца истории: {t:'he', count:N}

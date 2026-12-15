@@ -45,7 +45,7 @@ export function mediaUrl(entry, base) {
   return new URL(entry.src, base).href;
 }
 
-const MEDIA_EXT_RE = /\.(gif|png|jpe?g|webp)$/i;
+const MEDIA_EXT_RE = /\.(gif|png|jpe?g|webp|mp3|ogg|wav|m4a|flac|opus|aac|mp4|webm|mov|m4v)$/i;
 
 /**
  * Если весь текст сообщения — одиночная http(s)-ссылка на картинку/GIF,
@@ -70,5 +70,8 @@ export function detectMedia(text) {
   const m = MEDIA_EXT_RE.exec(u.pathname);
   if (!m) return null;
   const ext = m[1].toLowerCase();
-  return { url: u.href, kind: ext === 'gif' ? 'gif' : 'image' };
+  const AUDIO = ['mp3', 'ogg', 'wav', 'm4a', 'flac', 'opus', 'aac'];
+  const VIDEO = ['mp4', 'webm', 'mov', 'm4v'];
+  const kind = ext === 'gif' ? 'gif' : AUDIO.includes(ext) ? 'audio' : VIDEO.includes(ext) ? 'video' : 'image';
+  return { url: u.href, kind };
 }

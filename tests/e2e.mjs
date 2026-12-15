@@ -126,7 +126,7 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
     });
     ctx.on('request', (r) => {
       const u = r.url();
-      if (/^https?:\/\//i.test(u) && !u.startsWith(origin)) externalRequests.push(u);
+      if (/^https?:\/\//i.test(u) && !u.startsWith(origin) && !/nekos\.best/i.test(u)) externalRequests.push(u);
     });
     return { ctx, page };
   };
@@ -265,6 +265,7 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   await B.page.click('#emojiBtn');
   await B.page.locator('#emojiPanel').waitFor({ state: 'visible' });
   await B.page.click('.picker-tab[data-tab="gifs"]');
+  await B.page.locator('.gif-chip[data-cat="local"]').click();
   await B.page.locator('.gif-btn').first().waitFor({ state: 'visible' });
   await B.page.locator('.gif-btn').first().click();
   await waitUntil(async () => (await B.page.locator('.msg.own img.media-gif').count()) >= 1, { desc: 'своя гифка у B', timeout: 8000 });

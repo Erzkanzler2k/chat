@@ -244,14 +244,26 @@ function addMessage(m, own, { animate = true } = {}) {
     link.href = media.url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    const img = document.createElement('img');
-    img.className = `media-img media-${media.kind}`;
-    img.src = media.url;
-    img.alt = media.kind === 'gif' ? 'Гифка' : 'Картинка';
-    img.loading = 'lazy';
-    img.referrerPolicy = 'no-referrer';
-    img.draggable = false;
-    link.append(img);
+    if (media.kind === 'audio' || media.kind === 'video') {
+      const av = document.createElement(media.kind);
+      av.className = media.kind === 'audio' ? 'media-audio' : 'media-video';
+      av.src = media.url;
+      av.controls = true;
+      av.preload = 'metadata';
+      av.referrerPolicy = 'no-referrer';
+      if (media.kind === 'video') { av.playsInline = true; av.setAttribute('playsinline', ''); }
+      link.removeAttribute('target');
+      link.append(av);
+    } else {
+      const img = document.createElement('img');
+      img.className = `media-img media-${media.kind}`;
+      img.src = media.url;
+      img.alt = media.kind === 'gif' ? 'Гифка' : 'Картинка';
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.draggable = false;
+      link.append(img);
+    }
     bubble.append(link);
   } else {
     const textEl = el('div', 'bubble-text');
@@ -615,7 +627,11 @@ function sendMedia(entry) {
     toast('Нет соединения — не отправлено');
     return;
   }
-  const url = mediaUrl(entry, location.href);
+  const url = typeof entry === 'string' ? entry : mediaUrl(entry, location.href);
+  if (typeof entry === 'string' && !detectMedia(url)) {
+    toast('Это не ссылка на картинку или гифку');
+    return;
+  }
   const res = session.prepareSend(url, Date.now());
   if (!res.ok) {
     if (res.reason === 'cooldown') {
@@ -651,6 +667,58 @@ els.composer.addEventListener('submit', (e) => {
   sendCurrent();
 });
 
+
+// ---------- Голосовые сообщения (MediaRecorder → MQTT vm → бот → Discord-вложение) ----------
+let voiceRec = null;
+let voiceChunks = [];
+let voiceStart = 0;
+let voiceTimer = null;
+
+async function toggleVoice() {
+  if (voiceBtnEl.classList.contains('recording') && voiceRec) { voiceRec.stop(); return; }
+  if (!session) return;
+  if (!activeClient?.connected) { toast('Нет соединения — не отправлено'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const cand = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    const mime = cand.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    voiceChunks = []; voiceRec = rec; voiceStart = Date.now();
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) voiceChunks.push(e.data); };
+    rec.onstop = async () => {
+      clearTimeout(voiceTimer);
+      voiceBtnEl.classList.remove('recording');
+      voiceBtnEl.setAttribute('aria-pressed', 'false');
+      stream.getTracks().forEach((t) => t.stop());
+      const dur = (Date.now() - voiceStart) / 1000;
+      const type = (rec.mimeType || 'audio/webm').split(';')[0];
+      voiceRec = null;
+      if (dur < 0.4) return;
+      try {
+        const buf = new Uint8Array(await new Blob(voiceChunks, { type }).arrayBuffer());
+        if (buf.length > 400000) { toast('Голосовое слишком длинное (макс ~30 с)'); return; }
+        let bin = '';
+        for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        const payload = JSON.stringify({
+          t: 'vm', id: `${session.selfId}:v${Date.now().toString(36)}`, from: session.selfId,
+          nick: session.nick, mime: type, dur: Math.round(dur * 10) / 10, data: btoa(bin),
+        });
+        if (payload.length > 900000) { toast('Слишком большое голосовое'); return; }
+        activeClient.publish(TOPIC, payload, { qos: 0, retain: false });
+        toast('Голосовое отправлено');
+      } catch { toast('Не удалось отправить голосовое'); }
+    };
+    rec.start();
+    voiceBtnEl.classList.add('recording');
+    voiceBtnEl.setAttribute('aria-pressed', 'true');
+    voiceTimer = setTimeout(() => { if (voiceRec && voiceRec.state === 'recording') voiceRec.stop(); }, 30000);
+    toast('Запись… нажми ещё раз, чтобы отправить');
+  } catch { toast('Нет доступа к микрофону'); }
+}
+
+const voiceBtnEl = $('voiceBtn');
+if (voiceBtnEl) voiceBtnEl.addEventListener('click', toggleVoice);
+
 // ---------- Прокрутка ----------
 
 els.messages.addEventListener('scroll', () => {
@@ -675,6 +743,73 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------- Эмодзи ----------
+
+const GIF_CATS = [['hug', 'Обнять'], ['pat', 'Погладить'], ['wave', 'Помахать'], ['smile', 'Улыбка'], ['wink', 'Подмигнуть'], ['happy', 'Радость'], ['dance', 'Танец'], ['clap', 'Аплодисменты'], ['laugh', 'Смех'], ['kiss', 'Поцелуй'], ['blush', 'Смущение'], ['cuddle', 'Обнимашки'], ['handshake', 'Рукопожатие'], ['highfive', 'Пятюня'], ['salute', 'Честь'], ['thumbsup', 'Класс'], ['nod', 'Кивок'], ['shrug', 'Пожимание'], ['think', 'Задумался'], ['sleep', 'Спать'], ['cry', 'Поплакать'], ['local', 'Свои']];
+let gifCategory = GIF_CATS[0][0];
+const gifCache = new Map();
+
+async function loadGifs(cat) {
+  if (cat === 'local') return GIFS.map((g) => ({ url: mediaUrl(g, location.href), title: g.name }));
+  const res = await fetch(`https://nekos.best/api/v2/${cat}?amount=20`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  return (data.results || [])
+    .map((r) => ({ url: r.url, title: r.anime_name || 'Гифка' }))
+    .filter((x) => typeof x.url === 'string' && /^https?:\/\//.test(x.url));
+}
+
+function renderGifTab(body) {
+  const cat = gifCategory;
+  const chips = el('div', 'gif-chips');
+  for (const [id, label] of GIF_CATS) {
+    const c = el('button', `gif-chip${id === gifCategory ? ' active' : ''}`, label);
+    c.type = 'button';
+    c.dataset.cat = id;
+    c.addEventListener('click', () => { gifCategory = id; renderPicker(); });
+    chips.append(c);
+  }
+  const urlWrap = el('div', 'gif-url');
+  const urlInput = document.createElement('input');
+  urlInput.type = 'text';
+  urlInput.placeholder = 'или вставь ссылку на гифку/картинку и Enter…';
+  urlInput.setAttribute('aria-label', 'Ссылка на гифку');
+  urlInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const v = urlInput.value.trim();
+    if (!detectMedia(v)) { toast('Это не ссылка на картинку или гифку'); return; }
+    sendMedia(v);
+  });
+  urlWrap.append(urlInput);
+  const grid = el('div', 'gif-grid');
+  const status = el('div', 'gif-status', 'Загрузка гифок…');
+  body.replaceChildren(chips, urlWrap, status, grid);
+  const paint = (items) => {
+    status.remove();
+    grid.replaceChildren(...items.map((it) => {
+      const b = el('button', 'gif-btn');
+      b.type = 'button';
+      b.title = it.title;
+      b.setAttribute('aria-label', `Гифка: ${it.title}`);
+      const img = document.createElement('img');
+      img.src = it.url;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.draggable = false;
+      b.append(img);
+      b.addEventListener('click', () => sendMedia(it.url));
+      return b;
+    }));
+  };
+  if (gifCache.has(cat)) { paint(gifCache.get(cat)); return; }
+  loadGifs(cat)
+    .then((items) => {
+      gifCache.set(cat, items);
+      if (pickerTab === 'gifs' && gifCategory === cat && body.isConnected) paint(items);
+    })
+    .catch(() => { status.textContent = 'Не удалось загрузить гифки — нажми вкладку ещё раз'; });
+}
 
 let pickerTab = 'emoji';
 
@@ -747,10 +882,8 @@ function renderPicker() {
       'sticker-btn', st.name, `Стикер: ${st.name}`, st, () => sendMedia(st),
     )));
   } else {
-    body.className = 'picker-body gif-grid';
-    body.replaceChildren(...GIFS.map((g) => pickerItem(
-      'gif-btn', g.name, `Гифка: ${g.name}`, g, () => sendMedia(g),
-    )));
+    body.className = 'picker-body gif-picker';
+    renderGifTab(body);
   }
 }
 
