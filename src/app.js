@@ -12,6 +12,7 @@ import {
   MAX_TEXT,
 } from './core.js?v=13';
 import { ChatSession } from './chat.js?v=13';
+import { STICKERS, GIFS, detectMedia, mediaUrl } from './media.js?v=18';
 
 const TOPIC = 'erz2k-chat/v1/lobby';
 const HEARTBEAT_MS = 4000;
@@ -24,9 +25,14 @@ const BROKERS = [
   'wss://broker.hivemq.com:8884/mqtt',
 ];
 const EMOJIS = [
-  '😀', '😂', '😊', '😍', '🤔', '😎', '😅', '😢',
-  '😡', '👍', '👎', '👏', '🙏', '🤝', '💪', '🔥',
-  '❤️', '🎉', '✨', '💯', '🚀', '👀', '🥳', '🤯',
+  '😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣',
+  '😊', '😇', '🙂', '😉', '😍', '🥰', '😘', '😋',
+  '😜', '🤪', '🤨', '🤔', '🤐', '😐', '😴', '🥵',
+  '😎', '🤓', '🧐', '😢', '😭', '😤', '😡', '🤯',
+  '😱', '🥳', '🤗', '🤫', '👍', '👎', '👏', '🙏',
+  '🤝', '💪', '✌️', '👌', '❤️', '🔥', '✨', '💯',
+  '🎉', '🚀', '👀', '💀', '🤡', '👻', '💩', '🤖',
+  '⚡', '💤', '🎂', '🍕', '☕', '🌙', '☀️', '⭐',
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -200,16 +206,34 @@ function addMessage(m, own, { animate = true } = {}) {
     bubble.append(author);
   }
 
-  const textEl = el('div', 'bubble-text');
-  const segments = splitMentions(m.text, session ? session.nick : '');
-  for (const seg of segments) {
-    if (seg.type === 'mention') {
-      textEl.append(el('span', `mention${seg.self ? ' self' : ''}`, seg.value));
-    } else {
-      textEl.append(document.createTextNode(seg.value));
+  const media = detectMedia(m.text);
+  if (media) {
+    bubble.classList.add('media-bubble');
+    const link = el('a', 'media-link');
+    link.href = media.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    const img = document.createElement('img');
+    img.className = `media-img media-${media.kind}`;
+    img.src = media.url;
+    img.alt = media.kind === 'gif' ? 'Гифка' : 'Картинка';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.draggable = false;
+    link.append(img);
+    bubble.append(link);
+  } else {
+    const textEl = el('div', 'bubble-text');
+    const segments = splitMentions(m.text, session ? session.nick : '');
+    for (const seg of segments) {
+      if (seg.type === 'mention') {
+        textEl.append(el('span', `mention${seg.self ? ' self' : ''}`, seg.value));
+      } else {
+        textEl.append(document.createTextNode(seg.value));
+      }
     }
+    bubble.append(textEl);
   }
-  bubble.append(textEl);
 
   const time = el('time', 'time', formatTime(m.ts));
   try {
@@ -526,6 +550,32 @@ function sendCurrent() {
   els.input.focus();
 }
 
+/** Отправка стикера/гифки: медиа-сообщение — это URL картинки (рендерится везде, превью в Discord). */
+function sendMedia(entry) {
+  if (!session) return;
+  if (!activeClient?.connected) {
+    toast('Нет соединения — не отправлено');
+    return;
+  }
+  const url = mediaUrl(entry, location.href);
+  const res = session.prepareSend(url, Date.now());
+  if (!res.ok) {
+    if (res.reason === 'cooldown') {
+      toast('Не так быстро — подождите секунду');
+      shake();
+    } else {
+      toast('Не удалось отправить');
+    }
+    return;
+  }
+  addMessage(res.message, true);
+  scrollToBottom();
+  els.newMsgBtn.hidden = true;
+  if (emojiOpen) setEmojiOpen(false);
+  activeClient.publish(TOPIC, res.payload, { qos: 0, retain: false });
+  els.input.focus();
+}
+
 els.input.addEventListener('input', () => {
   autoGrow();
   updateCounter();
@@ -568,14 +618,66 @@ document.addEventListener('click', (e) => {
 
 // ---------- Эмодзи ----------
 
+let pickerTab = 'emoji';
+
 function buildEmojiPanel() {
-  els.emojiPanel.replaceChildren(...EMOJIS.map((em) => {
-    const b = el('button', 'emoji-btn', em);
+  const tabs = el('div', 'picker-tabs');
+  tabs.setAttribute('role', 'tablist');
+  for (const [id, label] of [['emoji', 'Эмодзи'], ['stickers', 'Стикеры'], ['gifs', 'ГИФ']]) {
+    const b = el('button', 'picker-tab', label);
     b.type = 'button';
-    b.setAttribute('aria-label', `Эмодзи ${em}`);
-    b.addEventListener('click', () => insertEmoji(em));
-    return b;
-  }));
+    b.dataset.tab = id;
+    b.setAttribute('role', 'tab');
+    b.addEventListener('click', () => { pickerTab = id; renderPicker(); });
+    tabs.append(b);
+  }
+  const body = el('div', 'picker-body');
+  body.id = 'pickerBody';
+  els.emojiPanel.replaceChildren(tabs, body);
+  renderPicker();
+}
+
+function pickerItem(cls, title, ariaLabel, entry, onPick) {
+  const b = el('button', cls);
+  b.type = 'button';
+  b.title = title;
+  b.setAttribute('aria-label', ariaLabel);
+  const img = document.createElement('img');
+  img.src = mediaUrl(entry, location.href);
+  img.alt = '';
+  img.loading = 'lazy';
+  img.draggable = false;
+  b.append(img);
+  b.addEventListener('click', onPick);
+  return b;
+}
+
+function renderPicker() {
+  const body = document.getElementById('pickerBody');
+  if (!body) return;
+  for (const b of els.emojiPanel.querySelectorAll('.picker-tab')) {
+    b.setAttribute('aria-selected', String(b.dataset.tab === pickerTab));
+  }
+  if (pickerTab === 'emoji') {
+    body.className = 'picker-body emoji-grid';
+    body.replaceChildren(...EMOJIS.map((em) => {
+      const b = el('button', 'emoji-btn', em);
+      b.type = 'button';
+      b.setAttribute('aria-label', `Эмодзи ${em}`);
+      b.addEventListener('click', () => insertEmoji(em));
+      return b;
+    }));
+  } else if (pickerTab === 'stickers') {
+    body.className = 'picker-body sticker-grid';
+    body.replaceChildren(...STICKERS.map((st) => pickerItem(
+      'sticker-btn', st.name, `Стикер: ${st.name}`, st, () => sendMedia(st),
+    )));
+  } else {
+    body.className = 'picker-body gif-grid';
+    body.replaceChildren(...GIFS.map((g) => pickerItem(
+      'gif-btn', g.name, `Гифка: ${g.name}`, g, () => sendMedia(g),
+    )));
+  }
 }
 
 function setEmojiOpen(open) {

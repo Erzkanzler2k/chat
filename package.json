@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Онлайн-чат без авторизации: GitHub Pages + публичный MQTT-брокер, никнейм в браузере",
   "scripts": {
-    "test": "node --test tests/core.test.js tests/chat.test.js bridge/test/format.test.js bridge/test/config.test.js bridge/test/bridge.test.js bridge/test/history-fetch.test.js",
+    "test": "node --test tests/core.test.js tests/chat.test.js bridge/test/format.test.js bridge/test/config.test.js bridge/test/bridge.test.js bridge/test/history-fetch.test.js tests/media.test.js",
     "test:e2e": "node tests/e2e.mjs"
   },
   "devDependencies": {

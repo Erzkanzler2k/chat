@@ -247,6 +247,29 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   await B.page.locator('#emojiPanel').waitFor({ state: 'hidden' });
   await B.page.fill('#input', '');
 
+  log('8b. Стикер из вкладки «Стикеры» уходит обоим');
+  await B.page.click('#emojiBtn');
+  await B.page.locator('#emojiPanel').waitFor({ state: 'visible' });
+  await B.page.click('.picker-tab[data-tab="stickers"]');
+  await B.page.locator('.sticker-btn').first().waitFor({ state: 'visible' });
+  await B.page.locator('.sticker-btn').first().click();
+  await waitUntil(async () => (await B.page.locator('.msg.own img.media-img').count()) >= 1, { desc: 'свой стикер у B', timeout: 8000 });
+  const stickerSrc = await B.page.locator('.msg.own .media-img').first().getAttribute('src');
+  if (!/\/media\/stickers\/[a-z_]+\.png$/.test(stickerSrc || '')) throw new Error(`Стикер src не из каталога: ${stickerSrc}`);
+  await waitUntil(async () => (await A.page.locator(`.msg:not(.own) .media-img[src="${stickerSrc}"]`).count()) >= 1, { desc: 'стикер B у A', timeout: 15000 });
+  await sleep(1100);
+
+  log('8c. Гифка из вкладки «ГИФ» уходит обоим');
+  await B.page.click('#emojiBtn');
+  await B.page.locator('#emojiPanel').waitFor({ state: 'visible' });
+  await B.page.click('.picker-tab[data-tab="gifs"]');
+  await B.page.locator('.gif-btn').first().waitFor({ state: 'visible' });
+  await B.page.locator('.gif-btn').first().click();
+  await waitUntil(async () => (await B.page.locator('.msg.own img.media-gif').count()) >= 1, { desc: 'своя гифка у B', timeout: 8000 });
+  const gifSrc = await B.page.locator('.msg.own .media-gif').first().getAttribute('src');
+  if (!/\/media\/gifs\/[a-z_]+\.gif$/.test(gifSrc || '')) throw new Error(`Гифка src не из каталога: ${gifSrc}`);
+  await waitUntil(async () => (await A.page.locator(`.msg:not(.own) .media-gif[src="${gifSrc}"]`).count()) >= 1, { desc: 'гифка B у A', timeout: 15000 });
+
   log('9. Темы и звук переключаются; ник и тема сохраняются после перезагрузки');
   const initialTheme = await B.page.evaluate(() => document.documentElement.dataset.theme);
   if (initialTheme !== 'dark') throw new Error(`Тема по умолчанию не тёмная: ${initialTheme}`);

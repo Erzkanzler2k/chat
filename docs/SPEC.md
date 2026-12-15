@@ -306,3 +306,24 @@ Impeccable: исправлены `dark-glow` (цветные glow-тени на 
 - Версии: `?v=13` (`index.html`: css+app, импорты `app.js`/`chat.js`).
 Проверки: 64/64 юнит, локальный E2E OK (13.1с), скриншоты (de!cсктоп тёмная/светлая,
 mobile, модалка) просмотрены, детектор — только намеренный `nested-cards`.
+
+## T12 — Эмодзи, стикеры и гифки — ГОТОВО
+
+Пользователь: интегрировать эмодзи, стикеры и гифки (выбран локальный каталог Fluent 3D + превью в Discord).
+- `media/stickers/*.png` — 17 стикеров Microsoft Fluent Emoji 3D (MIT, 256px, `media/LICENSE-fluent-emoji.txt`);
+  `media/gifs/*.gif` — 10 анимированных гифок (160×160, прозрачный фон, 14 кадров, собраны из
+  этих же 3D-картинок Playwright-кадрами + ffmpeg, 9–12 КБ/кадр-набор ~62–103 КБ).
+- `src/media.js`: каталоги `STICKERS`/`GIFS`, `mediaUrl(entry, base)`, `detectMedia(text)` —
+  сообщение-медиа = одиночная http(s)-ссылка на .gif/.png/.jpg/.webp (≤1000, без пробелов/текста;
+  не-http схемы, логин:пароль, svg и пр. отклоняются). Тесты `tests/media.test.js` (файлы
+  существуют/PNG/GIF-сигнатуры, unique id, mediaUrl, detectMedia валидный/мусор).
+- UI: `#emojiPanel` — вкладки «Эмодзи / Стикеры / ГИФ» (`picker-tabs`, `.emoji-btn`,
+  `.sticker-btn`, `.gif-btn`), сет расширен до 64 эмодзи; клик по стикеру/гифке отправляет
+  медиа-сообщение через тот же `prepareSend` (cooldown 1 с, лимит 1000). Медиа рендерятся в
+  пузыре как `<a target=_blank rel=noopener noreferrer><img loading=lazy referrerpolicy=no-referrer>`
+  (`.media-bubble`, sticker/image 148px, gif 220px), имя автора и время — как обычно.
+- Discord: медиа = URL в тексте → бот постит ссылку, Discord показывает превью (нужно право
+  Embed Links: переприглашение `permissions=84992` — см. DISCORD-BOT-SETUP); история из
+  Discord (зеркала бота и сообщения людей-ссылки) рендерится обратно картинками.
+- Версии: `index.html` css/app `?v=18`, импорт `media.js?v=18`; E2E дополнен шагами 8b/8c
+  (стикер и гифка доходят от B к A, src из каталога). `npm test` 68/68, локальный E2E OK.
