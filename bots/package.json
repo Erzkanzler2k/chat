@@ -1,0 +1,9 @@
+{
+  "name": "erz2k-chat-bots",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Тестовые боты «Биба» и «Боба» — постоянные участники веб-чата Erz2K",
+  "scripts": { "start": "node src/bots.mjs" },
+  "dependencies": { "mqtt": "^5.18.0" }
+}

@@ -108,6 +108,8 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   // уникальный суффикс прогона: история из Discord-канала (если бот запущен) не должна
   // сталкиваться с текстами прошлых прогонов
   const runId = Math.random().toString(36).slice(2, 6);
+  // E2E живёт в отдельном топике: прогоны не попадают в живой чат и Discord-канал
+  const testUrl = `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}topic=${encodeURIComponent(`erz2k-chat/v1/test-${runId}`)}`;
   const firstText = `привет @Аня! #${runId}`;
   const replyText = `Привет, Боб #${runId}`;
   const onlineCount = async (page) => Number((await page.textContent('#onlineCount'))?.trim());
@@ -134,7 +136,7 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
 
   const enterChat = async (who, nick) => {
     const { page } = who;
-    await page.goto(baseUrl, { waitUntil: 'load' });
+    await page.goto(testUrl, { waitUntil: 'load' });
     await page.locator('#nickModal').waitFor({ state: 'visible', timeout: 10000 });
     await page.fill('#nickInput', nick);
     await page.click('#nickSubmit');
@@ -143,7 +145,7 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   };
 
   log('1. A открывает чат, проверяет пустой ник и входит как «Аня»');
-  await A.page.goto(baseUrl, { waitUntil: 'load' });
+  await A.page.goto(testUrl, { waitUntil: 'load' });
   await A.page.locator('#nickModal').waitFor({ state: 'visible', timeout: 10000 });
   await A.page.click('#nickSubmit');
   await waitUntil(() => A.page.locator('#nickError').isVisible(), { desc: 'ошибка пустого ника' });

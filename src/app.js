@@ -14,7 +14,15 @@ import {
 import { ChatSession } from './chat.js?v=13';
 import { STICKERS, GIFS, detectMedia, mediaUrl } from './media.js?v=18';
 
-const TOPIC = 'erz2k-chat/v1/lobby';
+function resolveTopic() {
+  // ?topic=... — изоляция тестов/отдельных комнат (мост и история слушают боевой топик)
+  try {
+    const t = new URLSearchParams(location.search).get('topic');
+    if (t && /^[A-Za-z0-9_./-]{1,80}$/.test(t)) return t;
+  } catch { /* ignore */ }
+  return 'erz2k-chat/v1/lobby';
+}
+const TOPIC = resolveTopic();
 const HEARTBEAT_MS = 4000;
 const TICK_MS = 1000;
 const TTL_MS = 12000;

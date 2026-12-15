@@ -88,6 +88,13 @@ E2E-сценарий (`tests/e2e.mjs`) проверяет: вход по ник�
 базового значения — E2E проходит и когда рядом запущен Discord-мост.
 Chromium берётся из `~/.cache/ms-playwright` (или `CHROMIUM_PATH`).
 
+## Тестовые боты «Биба» и «Боба»
+
+`bots/` — два постоянных участника основного чата (systemd `erz2k-chat-bots.service`):
+переписываются раз в ~45 с (текст, `@упоминания`, стикеры и гифки) и отвечают на упоминания.
+Запуск: `npm --prefix bots install && node bots/src/bots.mjs` (ENV: `INTERVAL_SEC`, `MQTT_TOPIC`,
+`PUBLIC_BASE`, `REPLY_CHANCE`, `NO_CHAT=1`). E2E ходит в отдельный топик через `?topic=`.
+
 ## Discord-бот (мост)
 
 Настройка бота — пошагово: [`docs/DISCORD-BOT-SETUP.md`](docs/DISCORD-BOT-SETUP.md)
