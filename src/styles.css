@@ -440,6 +440,8 @@ html[data-theme="light"] #themeBtn .icon-moon { display: none; }
 }
 .msg.own { align-self: flex-end; }
 .msg.grouped { margin-top: -2px; }
+/* продолжение группы без аватара выравнивается под пузырём автора (аватар 32 + gap 10) */
+.msg.grouped:not(.own) { margin-left: 42px; }
 
 .avatar {
   display: grid;
