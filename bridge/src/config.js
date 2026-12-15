@@ -46,7 +46,7 @@ export function parseConfig(env = {}) {
     }
   }
 
-  const skipRaw = String(env.HISTORY_SKIP_IDS ?? 'cbiba,cboba');
+  const skipRaw = String(env.HISTORY_SKIP_IDS ?? '');
   const skipHistoryIds = skipRaw.split(',').map((s) => s.trim()).filter(Boolean);
 
   if (errors.length) throw new Error(`Конфиг моста: ${errors.join('; ')}`);

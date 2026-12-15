@@ -18,7 +18,7 @@ test('parseConfig: дефолты при минимальном окружени
   assert.equal(cfg.bridgeId, 'discord');
   assert.equal(cfg.bridgeNick, 'Discord');
   assert.equal(cfg.historyLimit, 50);
-  assert.deepEqual(cfg.skipHistoryIds, ['cbiba', 'cboba']);
+  assert.deepEqual(cfg.skipHistoryIds, []);
   assert.equal(cfg.historyPaceMs, 120);
   assert.equal(cfg.ttlMs, 15000);
   assert.equal(cfg.heartbeatMs, 4000);
