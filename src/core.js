@@ -295,3 +295,31 @@ export function createStore(storage) {
     },
   };
 }
+
+const DISCORD_EMOJI_RE = /<(a?):([A-Za-z0-9_~-]{1,64}):(\d{5,25})>/g;
+
+/**
+ * Режет текст на сегменты text/emoji: Discord-разметка <:name:id> / <a:name:id>
+ * (кастомные эмодзи сервера) → инлайн-эмодзи с CDN-ссылкой. Чистая функция.
+ */
+export function splitDiscordEmoji(text) {
+  const s = String(text ?? '');
+  if (!s) return [];
+  const out = [];
+  let last = 0;
+  for (const m of s.matchAll(DISCORD_EMOJI_RE)) {
+    if (m.index > last) out.push({ type: 'text', value: s.slice(last, m.index) });
+    const animated = m[1] === 'a';
+    const id = m[3];
+    out.push({
+      type: 'emoji',
+      id,
+      name: m[2],
+      animated,
+      src: `https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'png'}?size=48`,
+    });
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) out.push({ type: 'text', value: s.slice(last) });
+  return out;
+}

@@ -10,9 +10,13 @@ import {
   formatTime,
   normalizeNick,
   MAX_TEXT,
-} from './core.js?v=13';
-import { ChatSession } from './chat.js?v=13';
+  splitDiscordEmoji,
+} from './core.js?v=24';
+import { ChatSession } from './chat.js?v=24';
 import { STICKERS, GIFS, detectMedia, mediaUrl } from './media.js?v=18';
+import { SERVER_EMOJIS } from './server-emojis.js?v=24';
+
+const serverEmojiSrc = new Map(SERVER_EMOJIS.map((e) => [e.id, e.src]));
 
 function resolveTopic() {
   // ?topic=... — изоляция тестов/отдельных комнат (мост и история слушают боевой топик)
@@ -179,6 +183,24 @@ function addSystem(text) {
   if (stick) scrollToBottom();
 }
 
+function appendTextWithEmoji(parent, value) {
+  for (const part of splitDiscordEmoji(value)) {
+    if (part.type === 'emoji') {
+      const img = document.createElement('img');
+      img.className = 'emoji-img';
+      img.src = serverEmojiSrc.get(part.id) || part.src;
+      img.alt = `:${part.name}:`;
+      img.title = `:${part.name}:`;
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      img.draggable = false;
+      parent.append(img);
+    } else {
+      parent.append(document.createTextNode(part.value));
+    }
+  }
+}
+
 function addMessage(m, own, { animate = true } = {}) {
   const prev = lastBubble;
   const key = own ? 'self' : `${m.from}|${String(m.nick).toLowerCase()}`;
@@ -238,7 +260,7 @@ function addMessage(m, own, { animate = true } = {}) {
       if (seg.type === 'mention') {
         textEl.append(el('span', `mention${seg.self ? ' self' : ''}`, seg.value));
       } else {
-        textEl.append(document.createTextNode(seg.value));
+        appendTextWithEmoji(textEl, seg.value);
       }
     }
     bubble.append(textEl);
@@ -649,7 +671,7 @@ let pickerTab = 'emoji';
 function buildEmojiPanel() {
   const tabs = el('div', 'picker-tabs');
   tabs.setAttribute('role', 'tablist');
-  for (const [id, label] of [['emoji', 'Эмодзи'], ['stickers', 'Стикеры'], ['gifs', 'ГИФ']]) {
+  for (const [id, label] of [['emoji', 'Эмодзи'], ['server', 'Сервер'], ['stickers', 'Стикеры'], ['gifs', 'ГИФ']]) {
     const b = el('button', 'picker-tab', label);
     b.type = 'button';
     b.dataset.tab = id;
@@ -691,6 +713,22 @@ function renderPicker() {
       b.type = 'button';
       b.setAttribute('aria-label', `Эмодзи ${em}`);
       b.addEventListener('click', () => insertEmoji(em));
+      return b;
+    }));
+  } else if (pickerTab === 'server') {
+    body.className = 'picker-body emoji-grid';
+    body.replaceChildren(...SERVER_EMOJIS.map((e) => {
+      const b = el('button', 'srv-emoji-btn');
+      b.type = 'button';
+      b.title = `:${e.name}:`;
+      b.setAttribute('aria-label', `Эмодзи сервера :${e.name}:`);
+      const img = document.createElement('img');
+      img.src = mediaUrl({ src: e.src }, location.href);
+      img.alt = '';
+      img.loading = 'lazy';
+      img.draggable = false;
+      b.append(img);
+      b.addEventListener('click', () => insertEmoji(`<${e.animated ? 'a' : ''}:${e.name}:${e.id}>`));
       return b;
     }));
   } else if (pickerTab === 'stickers') {

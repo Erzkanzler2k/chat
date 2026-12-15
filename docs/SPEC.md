@@ -420,3 +420,17 @@ flex-shrink сжимал панель до min-content (высота вклад�
 UA-палитра ОС сильнее). Теперь `#input` имеет явный `background: var(--input-bg)` (в тон обёртке,
 больше не `transparent`), `appearance:none`, `-webkit-appearance:none`, `box-shadow:none`,
 `-webkit-text-fill-color: var(--text)`. `styles.css?v=23` (новый URL промахивает кэш HTML/JS).
+
+## T20 — Кастомные эмодзи Discord: туда и сюда — ГОТОВО
+
+- `tools/fetch-server-emojis.mjs` (через бота, `DISCORD_CHANNEL_ID` → guild): 40 эмодзи сервера
+  `Мир!Труд!Мяу!` → `media/emojis/<id>.png|gif` (336 КБ) + `src/server-emojis.js`.
+- `src/core.js` `splitDiscordEmoji(text)` — чистая: `<:name:id>` / `<a:name:id>` → сегменты
+  text/emoji (id digits 5..25, name `[A-Za-z0-9_~-]{1,64}`), CDN-ссылка `cdn.discordapp.com/emojis/<id>.png|gif?size=48`;
+  битые конструкции остаются текстом. Тесты в `tests/core.test.js`.
+- `src/app.js`: в `bubble-text` текст режется `splitDiscordEmoji`; эмодзи рендерятся `<img class="emoji-img">`
+  (локальный `media/emojis/...` из манифеста, иначе CDN) — работает для живых сообщений Discord,
+  истории и сообщений из веба с разметкой. Пикер: вкладка «Сервер» (`.srv-emoji-btn`, 40 эмодзи
+  локально); клик вставляет `<:name:id>`/`<a:name:id>` в поле ввода → в вебе рендерится картинкой,
+  в Discord — нативным серверным эмодзи. Анимированные — gif.
+- Версии: core/chat/app `?v=24`, styles `?v=24`.

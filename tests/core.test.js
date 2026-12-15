@@ -18,6 +18,7 @@ import {
   createStore,
   HISTORY_TOPIC_PREFIX,
   historyTopic,
+  splitDiscordEmoji,
 } from '../src/core.js';
 
 test('normalizeNick: обрезает края и схлопывает внутренние пробелы', () => {
@@ -344,4 +345,31 @@ test('parsePayload: служебный маркер конца истории {t
     '{"t":"he","count":null}',
   ];
   for (const raw of bad) assert.equal(parsePayload(raw), null, raw);
+});
+
+// ---------- Кастомные эмодзи Discord в тексте ----------
+
+test('splitDiscordEmoji: <:name:id> и <a:name:id> → инлайн-эмодзи, текст вокруг сохраняется', () => {
+  assert.deepEqual(splitDiscordEmoji('привет <:tipizdecD2:502163693497483264>!'), [
+    { type: 'text', value: 'привет ' },
+    { type: 'emoji', id: '502163693497483264', name: 'tipizdecD2', animated: false,
+      src: 'https://cdn.discordapp.com/emojis/502163693497483264.png?size=48' },
+    { type: 'text', value: '!' },
+  ]);
+  assert.deepEqual(splitDiscordEmoji('<a:cat_1:12345678901234567>'), [
+    { type: 'emoji', id: '12345678901234567', name: 'cat_1', animated: true,
+      src: 'https://cdn.discordapp.com/emojis/12345678901234567.gif?size=48' },
+  ]);
+  assert.deepEqual(splitDiscordEmoji('просто текст'), [{ type: 'text', value: 'просто текст' }]);
+  assert.deepEqual(splitDiscordEmoji(''), []);
+});
+
+test('splitDiscordEmoji: битые/похожие конструкции остаются текстом', () => {
+  for (const s of [
+    '<:name:123>', '<:bad name:123456789012345>', '<:name:abc>', '<a::123456789012345>',
+    '<:name:123456789012345', '<b:name:123456789012345>', 'https://x/<:name:123456789012345',
+  ]) {
+    const parts = splitDiscordEmoji(s);
+    assert.ok(parts.every((p) => p.type === 'text'), s);
+  }
 });
