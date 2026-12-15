@@ -98,7 +98,10 @@ async function forwardVoice(v) {
     }
     log.log?.(`[bridge] голосовое ${v.nick}: ${Math.round(buf.length / 1024)} КБ, ${v.dur} с → Discord`);
   } catch (err) {
-    log.error?.('[bridge] не удалось переслать голосовое:', err?.message || err);
+    const hint = /Missing Permissions/i.test(String(err?.message || err))
+      ? ' — у бота нет права Attach Files: перепригласите бота с permissions=117760'
+      : '';
+    log.error?.('[bridge] не удалось переслать голосовое:', (err?.message || err) + hint);
   }
 }
 

@@ -705,7 +705,7 @@ async function toggleVoice() {
         });
         if (payload.length > 900000) { toast('Слишком большое голосовое'); return; }
         activeClient.publish(TOPIC, payload, { qos: 0, retain: false });
-        toast('Голосовое отправлено');
+        toast('Отправляю голосовое…');
       } catch { toast('Не удалось отправить голосовое'); }
     };
     rec.start();
