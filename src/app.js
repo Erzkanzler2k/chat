@@ -10,8 +10,8 @@ import {
   formatTime,
   normalizeNick,
   MAX_TEXT,
-} from './core.js?v=11';
-import { ChatSession } from './chat.js?v=11';
+} from './core.js?v=12';
+import { ChatSession } from './chat.js?v=12';
 
 const TOPIC = 'erz2k-chat/v1/lobby';
 const HEARTBEAT_MS = 4000;
@@ -84,7 +84,10 @@ let toastTimer = null;
 let audioCtx = null;
 let nickModalMode = 'first';
 let historyShown = false;
-let lastBubble = null; // { from, own, ts } — группировка подряд идущих сообщений
+// { key, own, ts } — группировка подряд идущих сообщений.
+// Ключ = автор (from) + ник: у сообщений из Discord from общий 'discord',
+// поэтому один from НЕ отличает авторов — без ника имена бы слипались.
+let lastBubble = null;
 const GROUP_MS = 5 * 60 * 1000;
 
 // ---------- Мелкие утилиты DOM ----------
@@ -163,20 +166,22 @@ function addSystem(text) {
 
 function addMessage(m, own, { animate = true } = {}) {
   const prev = lastBubble;
+  const key = own ? 'self' : `${m.from}|${String(m.nick).toLowerCase()}`;
   const grouped = Boolean(
     prev &&
       prev.own === own &&
-      prev.from === m.from &&
+      prev.key === key &&
       m.ts >= prev.ts &&
       m.ts - prev.ts <= GROUP_MS,
   );
-  lastBubble = { from: m.from, own, ts: m.ts };
+  lastBubble = { key, own, ts: m.ts };
 
   const row = el(
     'div',
     `msg${own ? ' own' : ''}${grouped ? ' grouped' : ''}${animate ? ' animate' : ''}`,
   );
   row.dataset.id = m.id;
+  row.dataset.nick = own ? 'self' : m.nick;
 
   if (!own && !grouped) {
     const avatar = el('div', 'avatar', firstChar(m.nick));
