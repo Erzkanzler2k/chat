@@ -41,6 +41,15 @@ function reqNick(v) {
   return nick;
 }
 
+export const HISTORY_TOPIC_PREFIX = 'erz2k-chat/v1/hist';
+
+/** Персональный топик истории для клиента: бот публикует сюда последние сообщения канала. */
+export function historyTopic(id) {
+  const cid = cleanId(id);
+  if (!cid) throw new Error('bad id');
+  return `${HISTORY_TOPIC_PREFIX}/${cid}`;
+}
+
 /** Публикует присутствие: {t:'p', id, nick}. */
 export function encodePresence(id, nick) {
   const cid = cleanId(id);
@@ -104,6 +113,12 @@ export function parsePayload(raw) {
     if (!v.ok) return null;
     if (!Number.isFinite(obj.ts) || obj.ts <= 0) return null;
     return { t: 'm', id, from, nick, text: v.text, ts: obj.ts };
+  }
+
+  // маркер конца истории: {t:'he', count:N}
+  if (obj.t === 'he') {
+    if (!Number.isInteger(obj.count) || obj.count < 0 || obj.count > 10000) return null;
+    return { t: 'he', count: obj.count };
   }
 
   return null;

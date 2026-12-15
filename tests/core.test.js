@@ -16,6 +16,8 @@ import {
   splitMentions,
   formatTime,
   createStore,
+  HISTORY_TOPIC_PREFIX,
+  historyTopic,
 } from '../src/core.js';
 
 test('normalizeNick: обрезает края и схлопывает внутренние пробелы', () => {
@@ -319,4 +321,27 @@ test('createStore: не падает, если storage бросает исклю
   assert.equal(st.setNick('Аня'), 'Аня');
   assert.equal(st.setTheme('light'), 'light');
   assert.equal(st.setSound(false), false);
+});
+
+// ---------- История (топики и служебный маркер he) ----------
+
+test('historyTopic: персональный топик истории по id клиента', () => {
+  assert.equal(HISTORY_TOPIC_PREFIX, 'erz2k-chat/v1/hist');
+  assert.equal(historyTopic('cself'), 'erz2k-chat/v1/hist/cself');
+  assert.throws(() => historyTopic(''));
+  assert.throws(() => historyTopic('bad id/+'));
+});
+
+test('parsePayload: служебный маркер конца истории {t:"he", count}', () => {
+  assert.deepEqual(parsePayload('{"t":"he","count":0}'), { t: 'he', count: 0 });
+  assert.deepEqual(parsePayload('{"t":"he","count":50}'), { t: 'he', count: 50 });
+  const bad = [
+    '{"t":"he"}',
+    '{"t":"he","count":-1}',
+    '{"t":"he","count":1.5}',
+    '{"t":"he","count":"3"}',
+    '{"t":"he","count":999999999}',
+    '{"t":"he","count":null}',
+  ];
+  for (const raw of bad) assert.equal(parsePayload(raw), null, raw);
 });

@@ -83,6 +83,7 @@ let emojiOpen = false;
 let toastTimer = null;
 let audioCtx = null;
 let nickModalMode = 'first';
+let historyShown = false;
 
 // ---------- Мелкие утилиты DOM ----------
 
@@ -200,6 +201,23 @@ function systemText(action) {
   return '';
 }
 
+/** История из персонального топика: без звука и без плашки «новые сообщения». */
+function renderHistoryActions(actions) {
+  if (!actions || actions.length === 0) return;
+  let added = false;
+  for (const a of actions) {
+    if (a.type === 'history') {
+      if (!historyShown) {
+        appendRow(el('div', 'sys history-sep', 'История чата — последние сообщения'));
+        historyShown = true;
+      }
+      addMessage(a.message, false);
+      added = true;
+    }
+  }
+  if (added) scrollToBottom();
+}
+
 function renderActions(actions) {
   if (!actions || actions.length === 0) return;
   const stick = nearBottom();
@@ -293,7 +311,8 @@ function connectBroker() {
     hadConnected = true;
     clearTimeout(fallbackTimer);
     setStatus('online', 'Онлайн');
-    client.subscribe(TOPIC, { qos: 0 }, (err) => {
+    // основной топик + персональный топик истории (бот пришлёт сюда последние сообщения)
+    client.subscribe([TOPIC, session.historyTopic()], { qos: 0 }, (err) => {
       if (err) console.warn('[mqtt] subscribe error', err);
     });
     publishPresence();
@@ -319,8 +338,12 @@ function connectBroker() {
   });
 
   client.on('message', (topic, payload) => {
-    if (topic !== TOPIC || !session) return;
-    renderActions(session.handlePayload(payload, Date.now()));
+    if (!session) return;
+    if (topic === TOPIC) {
+      renderActions(session.handlePayload(payload, Date.now()));
+    } else if (topic === session.historyTopic()) {
+      renderHistoryActions(session.handleHistoryPayload(payload));
+    }
   });
 }
 

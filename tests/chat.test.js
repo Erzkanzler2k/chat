@@ -135,3 +135,45 @@ test('ChatSession: собственные сообщения добавляют�
   // если брокер/сеть продублирует наше же сообщение — не показываем второй раз
   assert.deepEqual(s.handlePayload(r.payload, 1001), []);
 });
+
+// ---------- История сообщений (персональный топик hist/<selfId>) ----------
+
+test('ChatSession: история — сообщения и маркер конца, затем тишина', () => {
+  const s = makeSession();
+  assert.equal(s.historyLoaded, false);
+  assert.equal(s.historyTopic(), `erz2k-chat/v1/hist/${SELF}`);
+
+  const h1 = encodeMessage({ id: 'd:1', from: 'discord', nick: 'Дима', text: 'был тут', ts: 1000 });
+  const h2 = encodeMessage({ id: 'd:2', from: 'cold', nick: 'Аня', text: 'я тоже', ts: 1500 });
+  assert.deepEqual(s.handleHistoryPayload(h1), [
+    { type: 'history', message: { id: 'd:1', from: 'discord', nick: 'Дима', text: 'был тут', ts: 1000 } },
+  ]);
+  // дубль того же сообщения в истории — игнор
+  assert.deepEqual(s.handleHistoryPayload(h1), []);
+  assert.equal(s.handleHistoryPayload(h2).length, 1);
+
+  assert.deepEqual(s.handleHistoryPayload('{"t":"he","count":2}'), [
+    { type: 'history-end', count: 2 },
+  ]);
+  assert.equal(s.historyLoaded, true);
+
+  // после конца истории новые payload'ы из hist-топика игнорируются
+  const h3 = encodeMessage({ id: 'd:3', from: 'discord', nick: 'Дима', text: 'поздно', ts: 2000 });
+  assert.deepEqual(s.handleHistoryPayload(h3), []);
+  assert.deepEqual(s.handleHistoryPayload('{"t":"he","count":0}'), []);
+});
+
+test('ChatSession: история не дублирует уже показанные живые сообщения и игнорирует мусор', () => {
+  const s = makeSession();
+  const live = encodeMessage({ id: 'd:9', from: 'discord', nick: 'Дима', text: 'привет', ts: 5000 });
+  assert.equal(s.handlePayload(live, 5000).length, 1);
+  assert.deepEqual(s.handleHistoryPayload(live), []);
+
+  assert.deepEqual(s.handleHistoryPayload('{bad'), []);
+  assert.deepEqual(s.handleHistoryPayload(encodePresence('cpeer', 'Боб')), []);
+  assert.deepEqual(s.handleHistoryPayload(encodeBye('cpeer')), []);
+  // живое сообщение с id из истории тоже не дублируется
+  const h = encodeMessage({ id: 'd:10', from: 'cold', nick: 'Аня', text: 'раз', ts: 100 });
+  assert.equal(s.handleHistoryPayload(h).length, 1);
+  assert.deepEqual(s.handlePayload(h, 6000), []);
+});

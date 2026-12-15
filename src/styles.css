@@ -271,6 +271,11 @@ textarea:focus-visible {
   line-height: 1.4;
   text-align: center;
 }
+.sys.history-sep {
+  margin-top: 2px;
+  background: transparent;
+  border: 1px dashed var(--border);
+}
 
 .msg {
   display: flex;

@@ -10,6 +10,7 @@ import {
   encodeBye,
   encodeMessage,
   parsePayload,
+  historyTopic,
   PresenceTracker,
   RateLimiter,
 } from './core.js';
@@ -25,6 +26,12 @@ export class ChatSession {
     this.tracker = new PresenceTracker({ selfId, ttlMs });
     this.limiter = new RateLimiter(cooldownMs);
     this.seenMessages = new Set(); // messageId -> уже обработано (дедуп + эхо)
+    this.historyLoaded = false; // история из hist-топика принята до маркера he
+  }
+
+  /** Персональный топик истории (бот публикует туда последние сообщения канала). */
+  historyTopic() {
+    return historyTopic(this.selfId);
   }
 
   setNick(newNick) {
@@ -83,6 +90,33 @@ export class ChatSession {
         type: 'message',
         message: { id: obj.id, from: obj.from, nick: obj.nick, text: obj.text, ts: obj.ts },
       }];
+    }
+
+    return [];
+  }
+
+  /**
+   * Входящий payload из персонального топика истории.
+   * До маркера {t:'he'} отдаёт {type:'history', message}; на маркере — {type:'history-end'};
+   * после маркера всё игнорируется (повторная доставка истории не плодит дубли).
+   */
+  handleHistoryPayload(raw) {
+    if (this.historyLoaded) return [];
+    const obj = parsePayload(raw);
+    if (!obj) return [];
+
+    if (obj.t === 'm') {
+      if (this.seenMessages.has(obj.id)) return [];
+      this.remember(obj.id);
+      return [{
+        type: 'history',
+        message: { id: obj.id, from: obj.from, nick: obj.nick, text: obj.text, ts: obj.ts },
+      }];
+    }
+
+    if (obj.t === 'he') {
+      this.historyLoaded = true;
+      return [{ type: 'history-end', count: obj.count }];
     }
 
     return [];

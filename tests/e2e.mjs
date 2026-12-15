@@ -104,6 +104,12 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   const pageErrors = [];
   const externalRequests = [];
   const origin = new URL(baseUrl).origin;
+  // уникальный суффикс прогона: история из Discord-канала (если бот запущен) не должна
+  // сталкиваться с текстами прошлых прогонов
+  const runId = Math.random().toString(36).slice(2, 6);
+  const firstText = `привет @Аня! #${runId}`;
+  const replyText = `Привет, Боб #${runId}`;
+  const onlineCount = async (page) => Number((await page.textContent('#onlineCount'))?.trim());
 
   const mk = async (label) => {
     const ctx = await browser.newContext({
@@ -153,10 +159,13 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
     async () => /Вы в чате как Аня/.test((await A.page.textContent('#messages')) || ''),
     { desc: 'приветствие A' },
   );
-  await waitUntil(
-    async () => (await A.page.textContent('#onlineCount'))?.trim() === '1',
-    { desc: 'онлайн=1 у A' },
-  );
+  await waitUntil(async () => (await onlineCount(A.page)) >= 1, { desc: 'онлайн ≥ 1 у A' });
+
+  // если бот-мост запущен, даём ему доанонсировать присутствие (heartbeat ≤ 4 с)
+  await sleep(4500);
+  const baseCount = await onlineCount(A.page);
+  if (!(baseCount >= 1)) throw new Error(`Некорректный базовый счётчик онлайн: ${baseCount}`);
+  log(`   базовый онлайн у A: ${baseCount} (с учётом моста, если он подключён)`);
 
   log('3. B входит как «Боб»');
   await enterChat(B, 'Боб');
@@ -165,11 +174,11 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   });
 
   log('4. Участники видят друг друга в онлайне');
-  await waitUntil(async () => (await A.page.textContent('#onlineCount'))?.trim() === '2', {
-    desc: 'онлайн=2 у A', timeout: 20000,
+  await waitUntil(async () => (await onlineCount(A.page)) === baseCount + 1, {
+    desc: `онлайн=${baseCount + 1} у A`, timeout: 20000,
   });
-  await waitUntil(async () => (await B.page.textContent('#onlineCount'))?.trim() === '2', {
-    desc: 'онлайн=2 у B', timeout: 20000,
+  await waitUntil(async () => (await onlineCount(B.page)) === baseCount + 1, {
+    desc: `онлайн=${baseCount + 1} у B`, timeout: 20000,
   });
   await A.page.click('#onlineBtn');
   await A.page.locator('#onlinePanel').waitFor({ state: 'visible' });
@@ -180,8 +189,8 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   await A.page.click('#onlineBtn');
   await A.page.locator('#onlinePanel').waitFor({ state: 'hidden' });
 
-  log('5. B шлёт «привет @Аня!», сразу проверяется cooldown');
-  await B.page.fill('#input', 'привет @Аня!');
+  log(`5. B шлёт «${firstText}», сразу проверяется cooldown`);
+  await B.page.fill('#input', firstText);
   await B.page.press('#input', 'Enter');
   await B.page.fill('#input', 'флуд');
   await B.page.press('#input', 'Enter');
@@ -196,7 +205,7 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   await B.page.fill('#input', '');
 
   log('6. A видит сообщение Боба, время и подсвеченное упоминание себя');
-  const incoming = A.page.locator('.msg:not(.own)').filter({ hasText: 'привет @Аня!' }).first();
+  const incoming = A.page.locator('.msg:not(.own)').filter({ hasText: firstText }).first();
   await incoming.waitFor({ state: 'visible', timeout: 15000 });
   const author = (await incoming.locator('.author').textContent())?.trim();
   if (author !== 'Боб') throw new Error(`Аватар/автор сообщения: ожидался «Боб», получено «${author}»`);
@@ -205,7 +214,7 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   const time = (await incoming.locator('.time').textContent())?.trim();
   if (!/^\d{2}:\d{2}$/.test(time || '')) throw new Error(`Время сообщения не ЧЧ:ММ: «${time}»`);
   await waitUntil(
-    async () => (await B.page.locator('.msg.own').filter({ hasText: 'привет @Аня!' }).count()) === 1,
+    async () => (await B.page.locator('.msg.own').filter({ hasText: firstText }).count()) === 1,
     { desc: 'своё сообщение у B' },
   );
   await waitUntil(
@@ -214,14 +223,14 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   );
 
   log('7. A отвечает — B видит ответ');
-  await A.page.fill('#input', 'Привет, Боб');
+  await A.page.fill('#input', replyText);
   await A.page.click('#sendBtn');
-  const reply = B.page.locator('.msg:not(.own)').filter({ hasText: 'Привет, Боб' }).first();
+  const reply = B.page.locator('.msg:not(.own)').filter({ hasText: replyText }).first();
   await reply.waitFor({ state: 'visible', timeout: 15000 });
   const replyAuthor = (await reply.locator('.author').textContent())?.trim();
   if (replyAuthor !== 'Аня') throw new Error(`Автор ответа: ожидалась «Аня», получено «${replyAuthor}»`);
   await waitUntil(
-    async () => (await A.page.locator('.msg.own').filter({ hasText: 'Привет, Боб' }).count()) === 1,
+    async () => (await A.page.locator('.msg.own').filter({ hasText: replyText }).count()) === 1,
     { desc: 'своё сообщение у A' },
   );
 
@@ -290,8 +299,8 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
     async () => (await A.page.locator('.sys').filter({ hasText: 'Боб покидает чат' }).count()) > leavesBefore,
     { desc: 'системная строка «Боб покидает чат» у A', timeout: 17000, interval: 250 },
   );
-  await waitUntil(async () => (await A.page.textContent('#onlineCount'))?.trim() === '1', {
-    desc: 'онлайн=1 у A после выхода B', timeout: 5000,
+  await waitUntil(async () => (await onlineCount(A.page)) === baseCount, {
+    desc: `онлайн=${baseCount} у A после выхода B`, timeout: 6000,
   });
   await A.page.click('#onlineBtn');
   await A.page.locator('#onlinePanel').waitFor({ state: 'visible' });
