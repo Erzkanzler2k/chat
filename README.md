@@ -126,6 +126,7 @@ src/chat.js           ChatSession: состояние сессии, действ
 src/app.js            DOM-обвязка + MQTT-транспорт (mqtt.js, фолбэк брокеров, reconnect),
                       подписка на основной топик и персональный топик истории
 vendor/mqtt.min.js    mqtt.js 5.18.0 (браузерная сборка, MIT) + vendor/mqtt.LICENSE
+vendor/fonts/         Golos Text variable woff2 (кириллица/латиница, OFL) + OFL.txt
 tests/core.test.js    юнит-тесты core.js (node:test)
 tests/chat.test.js    юнит-тесты ChatSession (node:test)
 tests/e2e.mjs         Playwright-сценарий приёмки
@@ -139,8 +140,12 @@ bridge/erz2k-chat-bridge.service  шаблон user-юнита systemd
 bridge/test/*.test.js юнит-тесты моста (node:test)
 docs/SPEC.md          спецификация: цели, границы, протокол, критерии приёмки
 
+Оформление: тёплый тёмный премиум-минимализм — один терракотовый акцент, тёплые нейтрали,
+гарнитура **Golos Text** (self-hosted, OFL, `vendor/fonts/`), авторский SVG-спрайт иконок,
+группировка сообщений, две темы на CSS-переменных (`src/styles.css`).
+
 При правке `src/*.js|css` поднимайте `?v=` в `index.html` и импортах `src/app.js`, `src/chat.js`
-(GitHub Pages кэширует статику на 10 минут).
+(сейчас `?v=11`; GitHub Pages кэширует статику на 10 минут).
 docs/TICKETS.md       тикеты и их статус
 docs/DISCORD-BOT-SETUP.md  пошаговая настройка бота
 ```

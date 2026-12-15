@@ -4,16 +4,55 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#111214">
   <title>Чат — онлайн, без регистрации</title>
   <meta name="description" content="Онлайн-чат без регистрации: введите никнейм и общайтесь с теми, кто сейчас в сети.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234b6bfb'/%3E%3Cpath d='M14 20h36v20H30l-8 8v-8h-8z' fill='%23fff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="src/styles.css?v=10">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Чат — онлайн, без регистрации">
+  <meta property="og:description" content="Введите никнейм и общайтесь с теми, кто сейчас в сети. История сохраняется.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23e08f5f'/%3E%3Cpath d='M16 20h32v19H33l-9 8v-8h-8z' fill='%231d1209'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="src/styles.css?v=11">
 </head>
 <body>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-logo" viewBox="0 0 32 32">
+      <rect width="32" height="32" rx="9" style="fill: var(--accent); stroke: none"/>
+      <path d="M8 10.2h16v9.8h-8.4L11 24.2V20H8z" style="fill: var(--on-accent); stroke: none"/>
+    </symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24">
+      <path d="M20 14.6A8.4 8.4 0 1 1 9.4 4a6.6 6.6 0 0 0 10.6 10.6Z"/>
+    </symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="4"/>
+      <path d="M12 2.8v2.2M12 19v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.8 12H5M19 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>
+    </symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24">
+      <path d="M18 16.2H6l1.4-2V10a4.6 4.6 0 1 1 9.2 0v4.2l1.4 2Z"/>
+      <path d="M10 19.2a2 2 0 0 0 4 0"/>
+    </symbol>
+    <symbol id="i-bell-off" viewBox="0 0 24 24">
+      <path d="M17.5 13.7V10a5.5 5.5 0 0 0-9.9-3.1M6.9 10.5v3.7l-1.4 2h11.1"/>
+      <path d="M10 19.2a2 2 0 0 0 4 0"/>
+      <path d="M4 4l16 16"/>
+    </symbol>
+    <symbol id="i-smile" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.6"/>
+      <path d="M8.4 14a4.3 4.3 0 0 0 7.2 0"/>
+      <circle cx="9.3" cy="9.7" r="1" style="fill: currentColor; stroke: none"/>
+      <circle cx="14.7" cy="9.7" r="1" style="fill: currentColor; stroke: none"/>
+    </symbol>
+    <symbol id="i-send" viewBox="0 0 24 24">
+      <path d="M12 19V5.5M6.5 11 12 5.5 17.5 11"/>
+    </symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24">
+      <path d="M6.5 9.5 12 15l5.5-5.5"/>
+    </symbol>
+  </svg>
+
   <div id="app" class="app">
     <header class="topbar">
       <div class="brand" aria-hidden="true">
-        <span class="brand-dot"></span>
+        <svg class="brand-mark" viewBox="0 0 32 32"><use href="#i-logo"/></svg>
         <span class="brand-name">Чат</span>
       </div>
 
@@ -24,14 +63,20 @@
 
       <span class="spacer"></span>
 
-      <button id="onlineBtn" class="pill" type="button" aria-expanded="false" aria-controls="onlinePanel" title="Кто сейчас онлайн">
+      <button id="onlineBtn" class="pill online-pill" type="button" aria-expanded="false" aria-controls="onlinePanel" title="Кто сейчас онлайн">
         <span id="onlineCount">1</span>&nbsp;онлайн
       </button>
 
       <button id="nickBtn" class="pill nick-btn" type="button" title="Сменить ник" aria-label="Сменить ник">Ник</button>
 
-      <button id="themeBtn" class="icon-btn" type="button" title="Тема" aria-label="Переключить тему">🌙</button>
-      <button id="soundBtn" class="icon-btn" type="button" title="Звук" aria-label="Звук уведомлений" aria-pressed="true">🔔</button>
+      <button id="themeBtn" class="icon-btn" type="button" title="Тема" aria-label="Переключить тему">
+        <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+        <svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+      </button>
+      <button id="soundBtn" class="icon-btn" type="button" title="Звук" aria-label="Звук уведомлений" aria-pressed="true">
+        <svg class="icon icon-bell" aria-hidden="true"><use href="#i-bell"/></svg>
+        <svg class="icon icon-bell-off" aria-hidden="true"><use href="#i-bell-off"/></svg>
+      </button>
     </header>
 
     <div id="onlinePanel" class="online-panel" hidden>
@@ -41,33 +86,43 @@
 
     <main id="messages" class="messages" role="log" aria-live="polite" aria-label="Сообщения чата"></main>
 
-    <button id="newMsgBtn" class="new-msg" type="button" hidden>↓ Новые сообщения</button>
+    <button id="newMsgBtn" class="new-msg" type="button" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+      <span>Новые сообщения</span>
+    </button>
 
     <div id="emojiPanel" class="emoji-panel" hidden></div>
 
     <form id="composer" class="composer" autocomplete="off">
-      <button id="emojiBtn" class="icon-btn composer-btn" type="button" title="Эмодзи" aria-label="Эмодзи" aria-expanded="false">😀</button>
+      <button id="emojiBtn" class="icon-btn composer-btn" type="button" title="Эмодзи" aria-label="Эмодзи" aria-expanded="false">
+        <svg class="icon" aria-hidden="true"><use href="#i-smile"/></svg>
+      </button>
       <div class="input-wrap">
         <textarea id="input" rows="1" placeholder="Сообщение…" maxlength="1000" enterkeyhint="send" aria-label="Сообщение"></textarea>
         <span id="counter" class="counter" hidden>0/1000</span>
       </div>
-      <button id="sendBtn" type="submit" class="send-btn" title="Отправить (Enter)" aria-label="Отправить">➤</button>
+      <button id="sendBtn" type="submit" class="send-btn" title="Отправить (Enter)" aria-label="Отправить">
+        <svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>
+      </button>
     </form>
 
     <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
 
-    <div id="nickModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="nickTitle" hidden>
-      <form id="nickForm" class="modal-card" autocomplete="off">
-        <h1 id="nickTitle">Как вас зовут?</h1>
-        <p class="modal-sub">Ник сохранится в этом браузере. Без регистрации и паролей — просто чат для тех, кто онлайн.</p>
-        <input id="nickInput" type="text" maxlength="24" placeholder="Никнейм" autocomplete="nickname" spellcheck="false" aria-label="Никнейм">
-        <p id="nickError" class="modal-error" hidden>Введите никнейм</p>
-        <button id="nickSubmit" type="submit" class="send-btn modal-submit">Войти в чат</button>
-      </form>
-    </div>
+
+  </div>
+
+  <div id="nickModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="nickTitle" hidden>
+    <form id="nickForm" class="modal-card" autocomplete="off">
+      <svg class="brand-mark modal-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-logo"/></svg>
+      <h1 id="nickTitle">Как вас зовут?</h1>
+      <p class="modal-sub">Ник сохранится в этом браузере. Без регистрации и паролей — просто чат для тех, кто онлайн.</p>
+      <input id="nickInput" type="text" maxlength="24" placeholder="Никнейм" autocomplete="nickname" spellcheck="false" aria-label="Никнейм">
+      <p id="nickError" class="modal-error" hidden>Введите никнейм</p>
+      <button id="nickSubmit" type="submit" class="send-btn modal-submit">Войти в чат</button>
+    </form>
   </div>
 
   <script src="vendor/mqtt.min.js"></script>
-  <script type="module" src="src/app.js?v=10"></script>
+  <script type="module" src="src/app.js?v=11"></script>
 </body>
 </html>

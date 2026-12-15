@@ -10,8 +10,8 @@ import {
   formatTime,
   normalizeNick,
   MAX_TEXT,
-} from './core.js?v=10';
-import { ChatSession } from './chat.js?v=10';
+} from './core.js?v=11';
+import { ChatSession } from './chat.js?v=11';
 
 const TOPIC = 'erz2k-chat/v1/lobby';
 const HEARTBEAT_MS = 4000;
@@ -84,6 +84,8 @@ let toastTimer = null;
 let audioCtx = null;
 let nickModalMode = 'first';
 let historyShown = false;
+let lastBubble = null; // { from, own, ts } — группировка подряд идущих сообщений
+const GROUP_MS = 5 * 60 * 1000;
 
 // ---------- Мелкие утилиты DOM ----------
 
@@ -154,15 +156,29 @@ function scrollToBottom() {
 function addSystem(text) {
   if (!text) return;
   const stick = nearBottom();
+  lastBubble = null; // системная строка разрывает группу сообщений
   appendRow(el('div', 'sys', text));
   if (stick) scrollToBottom();
 }
 
-function addMessage(m, own) {
-  const row = el('div', `msg${own ? ' own' : ''}`);
+function addMessage(m, own, { animate = true } = {}) {
+  const prev = lastBubble;
+  const grouped = Boolean(
+    prev &&
+      prev.own === own &&
+      prev.from === m.from &&
+      m.ts >= prev.ts &&
+      m.ts - prev.ts <= GROUP_MS,
+  );
+  lastBubble = { from: m.from, own, ts: m.ts };
+
+  const row = el(
+    'div',
+    `msg${own ? ' own' : ''}${grouped ? ' grouped' : ''}${animate ? ' animate' : ''}`,
+  );
   row.dataset.id = m.id;
 
-  if (!own) {
+  if (!own && !grouped) {
     const avatar = el('div', 'avatar', firstChar(m.nick));
     avatar.setAttribute('aria-hidden', 'true');
     avatar.style.setProperty('--avatar-h', String(hue(m.nick)));
@@ -170,14 +186,18 @@ function addMessage(m, own) {
   }
 
   const body = el('div', 'msg-body');
-  const meta = el('div', 'meta');
-  if (!own) meta.append(el('span', 'author', m.nick));
 
-  const time = el('time', 'time', formatTime(m.ts));
-  try {
-    time.dateTime = new Date(m.ts).toISOString();
-  } catch { /* некорректный ts — не критично */ }
-  meta.append(time);
+  if (!grouped) {
+    const meta = el('div', 'meta');
+    if (!own) meta.append(el('span', 'author', m.nick));
+
+    const time = el('time', 'time', formatTime(m.ts));
+    try {
+      time.dateTime = new Date(m.ts).toISOString();
+    } catch { /* некорректный ts — не критично */ }
+    meta.append(time);
+    body.append(meta);
+  }
 
   const bubble = el('div', 'bubble');
   const segments = splitMentions(m.text, session ? session.nick : '');
@@ -189,7 +209,7 @@ function addMessage(m, own) {
     }
   }
 
-  body.append(meta, bubble);
+  body.append(bubble);
   row.append(body);
   appendRow(row);
 }
@@ -212,7 +232,7 @@ function renderHistoryActions(actions) {
         appendRow(el('div', 'sys history-sep', 'История чата — последние сообщения'));
         historyShown = true;
       }
-      addMessage(a.message, false);
+      addMessage(a.message, false, { animate: false });
       added = true;
     }
   }
@@ -364,6 +384,7 @@ function startChat(nick) {
     cooldownMs: COOLDOWN_MS,
   });
 
+  lastBubble = null;
   updateNickUI();
   updateOnline([]);
   addSystem(`Добро пожаловать! Вы в чате как ${myNick}`);
@@ -579,9 +600,11 @@ els.emojiBtn.addEventListener('click', () => setEmojiOpen(!emojiOpen));
 function applyTheme(theme) {
   const t = theme === 'light' ? 'light' : 'dark';
   document.documentElement.dataset.theme = t;
-  els.themeBtn.textContent = t === 'dark' ? '🌙' : '☀️';
+  // иконки луны/солнца переключаются CSS (html[data-theme]); обновляем подписи и theme-color
   els.themeBtn.title = t === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему';
   els.themeBtn.setAttribute('aria-label', els.themeBtn.title);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t === 'dark' ? '#111214' : '#f8f5ef');
   return t;
 }
 
@@ -594,7 +617,7 @@ els.themeBtn.addEventListener('click', () => {
 
 function applySound(on) {
   soundOn = Boolean(on);
-  els.soundBtn.textContent = soundOn ? '🔔' : '🔕';
+  // иконка колокольчика/перечёркнутого переключается CSS по aria-pressed
   els.soundBtn.setAttribute('aria-pressed', String(soundOn));
   els.soundBtn.title = soundOn ? 'Звук включён' : 'Звук выключен';
   els.soundBtn.setAttribute('aria-label', els.soundBtn.title);
