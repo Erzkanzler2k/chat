@@ -826,7 +826,8 @@ html[data-theme="light"] #themeBtn .icon-moon { display: none; }
 }
 
 /* ---------- Пикер: вкладки Эмодзи / Стикеры / ГИФ ---------- */
-.emoji-panel { display: flex; flex-direction: column; padding: 0; gap: 0; max-height: 268px; }
+.emoji-panel { display: flex; flex-direction: column; flex: 0 0 auto; padding: 0; gap: 0; max-height: 268px; }
+.topbar, .composer { flex: 0 0 auto; }
 .picker-tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 4px; padding: 8px 10px 6px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .picker-tab { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--muted); transition: background 0.2s var(--ease-out), color 0.2s var(--ease-out); }
 .picker-tab:hover { background: var(--hover); color: var(--text); }
