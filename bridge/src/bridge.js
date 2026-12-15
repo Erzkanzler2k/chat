@@ -24,6 +24,7 @@ export class BridgeCore {
     bridgeId = 'discord',
     bridgeNick = 'Discord',
     historyLimit = 50,
+    skipHistoryIds = [],
     ttlMs = 15000,
     selfBotId = null, // user id нашего бота в Discord (узнаётся после ready)
     now = () => Date.now(),
@@ -33,6 +34,7 @@ export class BridgeCore {
     this.bridgeId = bridgeId;
     this.bridgeNick = bridgeNick;
     this.historyLimit = historyLimit;
+    this.skipHistoryIds = new Set(skipHistoryIds);
     this.selfBotId = selfBotId;
     this.ttlMs = ttlMs;
     this.now = now;
@@ -71,6 +73,8 @@ export class BridgeCore {
 
     if (obj.t === 'p') {
       if (obj.id === this.bridgeId) return [];
+      // боты-жители (Биба/Боба) не запрашивают историю — не занимают очередь отправки
+      if (this.skipHistoryIds.has(obj.id)) return [];
       const prev = this.peers.get(obj.id);
       const isNew = prev === undefined || now - prev > this.ttlMs;
       this.peers.set(obj.id, now);

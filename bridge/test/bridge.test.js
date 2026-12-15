@@ -214,3 +214,9 @@ test('BridgeCore: история включает эхо своего бота (
     { t: 'he', count: 1 },
   ]);
 });
+
+test('BridgeCore: skipHistoryIds — боты-жители не получают историю и не занимают очередь', () => {
+  const core = makeCore({ skipHistoryIds: ['cbiba', 'cboba'] });
+  assert.deepEqual(core.handleMqttMessage(TOPIC, encodePresence('cbiba', 'Биба'), 0), []);
+  assert.deepEqual(core.handleMqttMessage(TOPIC, encodePresence('cuser', 'Человек'), 0).length, 1);
+});

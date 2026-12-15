@@ -17,7 +17,8 @@ test('parseConfig: дефолты при минимальном окружени
   assert.equal(cfg.historyTopicPrefix, 'erz2k-chat/v1/hist');
   assert.equal(cfg.bridgeId, 'discord');
   assert.equal(cfg.bridgeNick, 'Discord');
-  assert.equal(cfg.historyLimit, 100);
+  assert.equal(cfg.historyLimit, 50);
+  assert.deepEqual(cfg.skipHistoryIds, ['cbiba', 'cboba']);
   assert.equal(cfg.historyPaceMs, 120);
   assert.equal(cfg.ttlMs, 15000);
   assert.equal(cfg.heartbeatMs, 4000);
@@ -52,6 +53,7 @@ test('parseConfig: переопределения и валидация HISTORY_
   assert.equal(cfg.bridgeNick, 'Мост');
 
   assert.equal(parseConfig({ ...OK_ENV, HISTORY_LIMIT: '1000' }).historyLimit, 1000);
+  assert.deepEqual(parseConfig({ ...OK_ENV, HISTORY_SKIP_IDS: ' x , y ,' }).skipHistoryIds, ['x', 'y']);
   for (const bad of ['0', '1001', '1.5', 'abc', '-3']) {
     assert.throws(() => parseConfig({ ...OK_ENV, HISTORY_LIMIT: bad }), /HISTORY_LIMIT/, bad);
   }

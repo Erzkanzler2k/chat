@@ -6,7 +6,7 @@ export const DEFAULTS = {
   historyTopicPrefix: 'erz2k-chat/v1/hist',
   bridgeId: 'discord',
   bridgeNick: 'Discord',
-  historyLimit: 100,
+  historyLimit: 50,
   historyPaceMs: 120,
   ttlMs: 15000,
   heartbeatMs: 4000,
@@ -46,6 +46,9 @@ export function parseConfig(env = {}) {
     }
   }
 
+  const skipRaw = String(env.HISTORY_SKIP_IDS ?? 'cbiba,cboba');
+  const skipHistoryIds = skipRaw.split(',').map((s) => s.trim()).filter(Boolean);
+
   if (errors.length) throw new Error(`Конфиг моста: ${errors.join('; ')}`);
 
   const pick = (v, fallback) => {
@@ -63,6 +66,7 @@ export function parseConfig(env = {}) {
     bridgeNick: normalizeNick(env.BRIDGE_NICK) || DEFAULTS.bridgeNick,
     historyLimit,
     historyPaceMs,
+    skipHistoryIds,
     ttlMs: DEFAULTS.ttlMs,
     heartbeatMs: DEFAULTS.heartbeatMs,
   };

@@ -55,6 +55,7 @@ const core = new BridgeCore({
   bridgeId: cfg.bridgeId,
   bridgeNick: cfg.bridgeNick,
   historyLimit: cfg.historyLimit,
+  skipHistoryIds: cfg.skipHistoryIds,
   ttlMs: cfg.ttlMs,
 });
 
