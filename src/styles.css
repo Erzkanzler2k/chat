@@ -645,8 +645,13 @@ html[data-theme="light"] #themeBtn .icon-moon { display: none; }
   border: 0;
   outline: 0;
   resize: none;
-  background: transparent;
+  /* явный фон + сброс нативной отрисовки: не зависим от тёмной UA-палитры ОС */
+  appearance: none;
+  -webkit-appearance: none;
+  box-shadow: none;
+  background: var(--input-bg);
   color: var(--text);
+  -webkit-text-fill-color: var(--text);
   font: inherit;
   font-size: 15px;
   line-height: 1.45;

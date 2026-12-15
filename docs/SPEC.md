@@ -413,3 +413,10 @@ flex-shrink сжимал панель до min-content (высота вклад�
 Фикс: `html[data-theme="dark"] { color-scheme: dark; }`, `html[data-theme="light"] { color-scheme: light; }`;
 `styles.css?v=22`. Проверка: Playwright с colorScheme=dark, тема light → computed color-scheme light,
 фон textarea прозрачный, плейсхолдер читаемый (скриншот композера).
+
+## T19.1 — Тёмный textarea в светлой теме: жёсткий фикс фона — ГОТОВО
+
+`color-scheme` не помог на устройстве пользователя (вероятно старый закэшированный CSS/HTML либо
+UA-палитра ОС сильнее). Теперь `#input` имеет явный `background: var(--input-bg)` (в тон обёртке,
+больше не `transparent`), `appearance:none`, `-webkit-appearance:none`, `box-shadow:none`,
+`-webkit-text-fill-color: var(--text)`. `styles.css?v=23` (новый URL промахивает кэш HTML/JS).
