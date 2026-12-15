@@ -141,6 +141,26 @@ export function toHistoryMessage(dm, { fromId = 'discord', selfBotId = null } = 
   if (!DM_ID_RE.test(rawId)) return null;
   const ts = Number(dm.createdTimestamp);
   if (!Number.isFinite(ts) || ts <= 0) return null;
+  // голосовое бота: вложение-медиа + шапка **Ник** · ЧЧ:ММ [+ расшифровка]
+  const attMedia = (dm.attachments || []).map((a) => mediaUrlOrNull(a?.url)).find(Boolean) || null;
+  if (attMedia) {
+    const parsed = parseMirrorContent(dm.content);
+    const head = /^\*\*((?:\\.|[^*\\])+)\*\* · \d{2}:\d{2}(?:\n([\s\S]*))?$/.exec(String(dm.content ?? ''));
+    const nick = parsed?.nick || (head ? normalizeNick(head[1].replace(/\\([\s\S])/g, '$1')) : '') || 'Голосовое';
+    let transcript = parsed?.text || '';
+    if (!parsed && head && head[2]) {
+      const v = validateText(head[2]);
+      if (v.ok) transcript = v.text;
+    }
+    return {
+      id: `d:${rawId}`,
+      from: fromId,
+      nick,
+      text: transcript ? `${attMedia}\n${transcript}` : attMedia,
+      ts: Math.floor(ts),
+    };
+  }
+
   const parsed = parseMirrorContent(dm.content);
   if (!parsed) return null;
 

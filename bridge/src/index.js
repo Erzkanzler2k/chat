@@ -15,7 +15,8 @@ import { promisify } from 'node:util';
 import mqtt from 'mqtt';
 
 import { parseConfig } from './config.js';
-import { encodeMessage } from '../../src/core.js';
+import { encodeMessage, formatTime } from '../../src/core.js';
+import { fileURLToPath } from 'node:url';
 import { BridgeCore } from './bridge.js';
 import { startDiscord } from './discord-adapter.js';
 
@@ -112,19 +113,44 @@ async function toMp3(buf, mime) {
 }
 
 /** Голосовое из веба: вложение в Discord + медиа-сообщение с CDN-URL обратно в веб. */
+async function transcribe(file) {
+  try {
+    const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../tools/transcribe.py');
+    const { stdout } = await execFileAsync('python3', [script, file], { timeout: 90000, maxBuffer: 1024 * 1024 });
+    return String(stdout || '').replace(/\s+/g, ' ').trim();
+  } catch (err) {
+    log.warn?.('[bridge] расшифровка не удалась:', err?.message || err);
+    return '';
+  }
+}
+
 async function forwardVoice(v) {
   try {
     const raw = Buffer.from(v.data, 'base64');
     const mp3 = await toMp3(raw, v.mime);
     const buf = mp3 || raw;
     const ext = mp3 ? 'mp3' : (VOICE_EXT[v.mime] || 'webm');
-    const sent = await discordCtx.sendFile(buf, `voice-${Date.now().toString(36)}.${ext}`);
+    // локальная расшифровка (faster-whisper, tools/transcribe.py)
+    let transcript = '';
+    const tmpFile = path.join(os.tmpdir(), `erz2k-vt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`);
+    try {
+      fs.writeFileSync(tmpFile, buf);
+      transcript = await transcribe(tmpFile);
+    } finally {
+      try { fs.unlinkSync(tmpFile); } catch { /* ignore */ }
+    }
+    if (transcript.length > 850) transcript = `${transcript.slice(0, 849)}…`;
+    const header = `**${v.nick}** · ${formatTime(Date.now())}`;
+    const sent = await discordCtx.sendFile(buf, `voice-${Date.now().toString(36)}.${ext}`, transcript ? `${header}\n${transcript}` : header);
     const att = typeof sent?.attachments?.first === 'function' ? sent.attachments.first() : null;
     if (att?.url && sent?.id) {
-      const msg = { id: `d:${sent.id}`, from: 'discord', nick: v.nick, text: att.url, ts: Date.now() };
+      const msg = {
+        id: `d:${sent.id}`, from: 'discord', nick: v.nick,
+        text: transcript ? `${att.url}\n${transcript}` : att.url, ts: Date.now(),
+      };
       publish(cfg.topic, encodeMessage(msg));
     }
-    log.log?.(`[bridge] голосовое ${v.nick}: ${Math.round(buf.length / 1024)} КБ, ${v.dur} с → Discord`);
+    log.log?.(`[bridge] голосовое ${v.nick}: ${Math.round(buf.length / 1024)} КБ, ${v.dur} с, текст ${transcript.length} симв. → Discord`);
   } catch (err) {
     const hint = /Missing Permissions/i.test(String(err?.message || err))
       ? ' — у бота нет права Attach Files: перепригласите бота с permissions=117760'

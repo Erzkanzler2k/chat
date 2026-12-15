@@ -56,11 +56,15 @@ const MEDIA_EXT_RE = /\.(gif|png|jpe?g|webp|mp3|ogg|wav|m4a|flac|opus|aac|mp4|we
 export function detectMedia(text) {
   if (typeof text !== 'string') return null;
   const s = text.trim();
-  if (!s || s.length > 1000 || /\s/.test(s)) return null;
+  if (!s || s.length > 1000) return null;
+  const nl = s.indexOf('\n');
+  const first = (nl === -1 ? s : s.slice(0, nl)).trim();
+  const caption = nl === -1 ? '' : s.slice(nl + 1).trim();
+  if (!first || /\s/.test(first)) return null;
 
   let u;
   try {
-    u = new URL(s);
+    u = new URL(first);
   } catch {
     return null;
   }
@@ -73,5 +77,7 @@ export function detectMedia(text) {
   const AUDIO = ['mp3', 'ogg', 'wav', 'm4a', 'flac', 'opus', 'aac'];
   const VIDEO = ['mp4', 'webm', 'mov', 'm4v'];
   const kind = ext === 'gif' ? 'gif' : AUDIO.includes(ext) ? 'audio' : VIDEO.includes(ext) ? 'video' : 'image';
-  return { url: u.href, kind };
+  const res = { url: u.href, kind };
+  if (caption) res.caption = caption;
+  return res;
 }

@@ -60,7 +60,6 @@ test('detectMedia: одиночная ссылка на картинку/GIF р�
 test('detectMedia: текст, лишние слова, другие расширения и схемы — null', () => {
   const bad = [
     '', '   ', 'привет', 'https://example.com/a.png и ещё текст',
-    'https://example.com/a.png\nвторая строка',
     'ftp://example.com/a.png', 'javascript:alert(1)//.png', 'data:image/png;base64,AAAA',
     'https://example.com/file.svg', 'https://example.com/page', 'https://example.com/',
     'https://user:pass@example.com/a.png', 'не ссылка https://example.com/a.png',
@@ -70,4 +69,14 @@ test('detectMedia: текст, лишние слова, другие расши�
   for (const s of bad) assert.equal(detectMedia(s), null, JSON.stringify(s));
   assert.equal(detectMedia(undefined), null);
   assert.equal(detectMedia(42), null);
+});
+
+test('detectMedia: URL + перевод строки + подпись (расшифровка голосового)', () => {
+  assert.deepEqual(detectMedia('https://cdn.discordapp.com/a/voice.mp3\nПривет, это голосовое'), {
+    url: 'https://cdn.discordapp.com/a/voice.mp3', kind: 'audio', caption: 'Привет, это голосовое',
+  });
+  assert.deepEqual(detectMedia('https://cdn.discordapp.com/a/voice.mp3'), {
+    url: 'https://cdn.discordapp.com/a/voice.mp3', kind: 'audio',
+  });
+  assert.equal(detectMedia('не ссылка\nhttps://cdn.discordapp.com/a/voice.mp3'), null);
 });

@@ -476,3 +476,16 @@ Send Messages + Embed Links + Attach Files + Read Message History) в README/DIS
 загрузкой конвертирует голосовое в **mp3** через ffmpeg (`libmp3lame -b:a 64k`, tmp-файлы
 удаляются, таймаут 20 с, при сбое — fallback на исходник) и грузит `voice-*.mp3` → Discord
 показывает встроенный плеер, как у mp3-вложений; веб/история тоже mp3 (играет везде).
+
+## T23 — Расшифровка голосовых (faster-whisper, локально) — ГОТОВО
+
+`tools/transcribe.py`: faster-whisper (`small`, cpu int8, `local_files_only`, язык ru, vad, beam 1) —
+на входе аудиофайл, на выходе текст (модель уже в кэше HF). Мост `forwardVoice`: после webm→mp3
+пишет временный файл и запускает `python3 tools/transcribe.py` (timeout 90 с, ошибки → пусто),
+транскрипт обрезается до 850 симв.; отправляет в Discord mp3-вложение с content-шапкой
+`**Ник** · ЧЧ:ММ` [+ `\nрасшифровка`] (плеер + текст сразу), а в веб публикует медиа-сообщение
+`<CDN-URL>\n<расшифровка>` (ник отправителя) — все видят плеер + подпись. История: `toHistoryMessage`
+для голосовых сообщений своего бота собирает `nick` из шапки и `text = URL\nтранскрипт`.
+Веб: `detectMedia` понимает `URL\nподпись` (`caption`, опционально, ≤1000 суммарно) — в `addMessage`
+под медиа рендерится `.media-caption` (эмодзи-рендер сохранён). Тесты media: caption-кейсы; 74/74.
+Версии: app/media `?v=29`, styles `?v=29`.

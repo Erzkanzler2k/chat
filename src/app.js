@@ -13,7 +13,7 @@ import {
   splitDiscordEmoji,
 } from './core.js?v=24';
 import { ChatSession } from './chat.js?v=24';
-import { STICKERS, GIFS, detectMedia, mediaUrl } from './media.js?v=18';
+import { STICKERS, GIFS, detectMedia, mediaUrl } from './media.js?v=29';
 import { SERVER_EMOJIS } from './server-emojis.js?v=24';
 
 const serverEmojiSrc = new Map(SERVER_EMOJIS.map((e) => [e.id, e.src]));
@@ -263,6 +263,11 @@ function addMessage(m, own, { animate = true } = {}) {
       img.referrerPolicy = 'no-referrer';
       img.draggable = false;
       link.append(img);
+    }
+    if (media.caption) {
+      const cap = el('div', 'media-caption');
+      appendTextWithEmoji(cap, media.caption);
+      bubble.append(cap);
     }
     bubble.append(link);
   } else {

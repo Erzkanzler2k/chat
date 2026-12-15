@@ -45,9 +45,9 @@ export async function startDiscord({ token, channelId, onMessage, log = console 
         allowedMentions: { parse: [], repliedUser: false },
       });
     },
-    async sendFile(buffer, name) {
+    async sendFile(buffer, name, content = '') {
       if (!channel) throw new Error('канал Discord ещё не готов');
-      return channel.send({ files: [{ attachment: buffer, name }], allowedMentions: { parse: [] } });
+      return channel.send({ files: [{ attachment: buffer, name }], content: content || undefined, allowedMentions: { parse: [] } });
     },
     async fetchHistory(limit) {
       if (!channel) return [];

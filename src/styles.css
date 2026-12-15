@@ -879,3 +879,6 @@ html[data-theme="light"] #themeBtn .icon-moon { display: none; }
 .media-audio { display: block; width: 260px; max-width: 100%; }
 .media-video { display: block; width: 260px; max-width: 100%; border-radius: 10px; background: #000; }
 .composer-btn.recording { color: #fff; background: var(--danger); animation: pulse 1s ease-in-out infinite; }
+
+/* Подпись под медиа (расшифровка голосового) */
+.media-caption { padding: 0 4px 2px; font-size: 13.5px; line-height: 1.38; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
