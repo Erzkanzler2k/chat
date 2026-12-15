@@ -18,8 +18,11 @@
   подключён к MQTT. Веб → Discord: бот пишет `**Ник** · ЧЧ:ММ` + текст. Discord → веб:
   сообщения людей из канала приходят в веб от их ника (боты/вебхуки/служебные — игнор;
   упоминания `<@id>` → `@ник`, вложения → `[файл: имя]`). Канал Discord — хранилище истории:
-  новому посетителю сайта бот присылает последние `HISTORY_LIMIT` сообщений (по умолчанию 50)
-  в персональный MQTT-топик `erz2k-chat/v1/hist/<clientId>`, без звука.
+  новому посетителю сайта бот присылает последние `HISTORY_LIMIT` сообщений канала
+  (по умолчанию 100, до 1000; пагинация по 100) в персональный MQTT-топик
+  `erz2k-chat/v1/hist/<clientId>`, без звука. Публичный брокер режет пачку QoS 0 после
+  ~10 сообщений, поэтому история идёт с паузой `HISTORY_PACE_MS` (по умолчанию 120 мс)
+  и строго по очереди — так доходит всё.
 - **Никнейм хранится в браузере** (`localStorage`: `erz2kchat.nick`); там же тема
   (`erz2kchat.theme`) и звук (`erz2kchat.sound`).
 - **Онлайн-присутствие:** heartbeat каждые 4 с, запись живёт 12 с; при закрытии вкладки
@@ -71,7 +74,7 @@ npx serve .
 
 ```bash
 npm install            # devDependency playwright-core (для E2E)
-npm test               # 55 юнит-тестов (node:test): веб (core, chat) + мост (format, config, bridge)
+npm test               # 64 юнит-теста (node:test): веб (core, chat) + мост (format, config, bridge, history-fetch)
 npm run test:e2e       # E2E: два браузера через реальный брокер, локальный сервер статики
 E2E_URL=https://erzkanzler2k.github.io/chat/ npm run test:e2e   # то же против прода
 ```
@@ -130,10 +133,14 @@ bridge/src/config.js  разбор и валидация окружения мо
 bridge/src/format.js  чистые преобразования web ↔ Discord
 bridge/src/bridge.js  BridgeCore: relay, presence, история, дедуп (без сети/discord.js)
 bridge/src/discord-adapter.js  обёртка discord.js (логин, канал, нормализация сообщений)
-bridge/src/index.js   раннер моста (Discord + MQTT + heartbeat)
+bridge/src/history-fetch.js  пагинация истории канала (по 100) + нормализация сообщений
+bridge/src/index.js   раннер моста (Discord + MQTT + heartbeat, очередь истории с паузой)
 bridge/erz2k-chat-bridge.service  шаблон user-юнита systemd
 bridge/test/*.test.js юнит-тесты моста (node:test)
 docs/SPEC.md          спецификация: цели, границы, протокол, критерии приёмки
+
+При правке `src/*.js|css` поднимайте `?v=` в `index.html` и импортах `src/app.js`, `src/chat.js`
+(GitHub Pages кэширует статику на 10 минут).
 docs/TICKETS.md       тикеты и их статус
 docs/DISCORD-BOT-SETUP.md  пошаговая настройка бота
 ```

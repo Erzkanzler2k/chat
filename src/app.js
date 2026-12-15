@@ -10,8 +10,8 @@ import {
   formatTime,
   normalizeNick,
   MAX_TEXT,
-} from './core.js';
-import { ChatSession } from './chat.js';
+} from './core.js?v=10';
+import { ChatSession } from './chat.js?v=10';
 
 const TOPIC = 'erz2k-chat/v1/lobby';
 const HEARTBEAT_MS = 4000;
@@ -204,6 +204,7 @@ function systemText(action) {
 /** История из персонального топика: без звука и без плашки «новые сообщения». */
 function renderHistoryActions(actions) {
   if (!actions || actions.length === 0) return;
+  const stick = nearBottom();
   let added = false;
   for (const a of actions) {
     if (a.type === 'history') {
@@ -215,7 +216,8 @@ function renderHistoryActions(actions) {
       added = true;
     }
   }
-  if (added) scrollToBottom();
+  // история идёт потоком с паузами: не дёргаем скролл, если пользователь читает выше
+  if (added && stick) scrollToBottom();
 }
 
 function renderActions(actions) {

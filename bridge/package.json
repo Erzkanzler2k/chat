@@ -6,7 +6,7 @@
   "description": "Мост веб-чат Erz2K ↔ Discord: relay в обе стороны + история из канала Discord",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test test/format.test.js test/config.test.js test/bridge.test.js"
+    "test": "node --test test/format.test.js test/config.test.js test/bridge.test.js test/history-fetch.test.js"
   },
   "dependencies": {
     "discord.js": "^14.28.1",

@@ -4,43 +4,11 @@
  */
 
 import { Client, Events, GatewayIntentBits, PermissionFlagsBits } from 'discord.js';
+import { normalizeDiscordMessage, fetchChannelHistory } from './history-fetch.js';
+
+export { normalizeDiscordMessage };
 
 const READY_TIMEOUT_MS = 30000;
-
-/** discord.js Message → простой сериализуемый объект для toWebMessage(). */
-export function normalizeDiscordMessage(msg) {
-  const member = msg.member ?? msg.guild?.members?.cache?.get(msg.author?.id) ?? null;
-
-  let mentions = [];
-  const users = msg.mentions?.users;
-  if (users && typeof users.values === 'function') {
-    mentions = [...users.values()].map((u) => {
-      const m = msg.guild?.members?.cache?.get(u.id);
-      return { id: u.id, name: m?.displayName || u.globalName || u.username || 'user' };
-    });
-  }
-
-  let attachments = [];
-  const atts = msg.attachments;
-  if (atts) {
-    const iterable = typeof atts.values === 'function' ? [...atts.values()] : [...atts];
-    attachments = iterable.map((a) => ({ name: a?.name || '' }));
-  }
-
-  return {
-    id: msg.id,
-    channelId: msg.channelId,
-    type: typeof msg.type === 'number' ? msg.type : Number(msg.type) || 0,
-    authorId: msg.author?.id ?? '',
-    authorName: member?.displayName || msg.author?.globalName || msg.author?.username || 'Discord',
-    bot: Boolean(msg.author?.bot),
-    webhookId: msg.webhookId || null,
-    content: msg.content ?? '',
-    createdTimestamp: msg.createdTimestamp,
-    mentions,
-    attachments,
-  };
-}
 
 function intentHint(err) {
   const s = String(err?.message || err);
@@ -79,10 +47,8 @@ export async function startDiscord({ token, channelId, onMessage, log = console 
     },
     async fetchHistory(limit) {
       if (!channel) return [];
-      const col = await channel.messages.fetch({ limit });
-      return [...col.values()]
-        .map(normalizeDiscordMessage)
-        .sort((a, b) => b.createdTimestamp - a.createdTimestamp); // новые первыми
+      // пагинация по 100: отдаём всю доступную историю канала до limit (новые первыми)
+      return fetchChannelHistory(channel, limit);
     },
     async destroy() {
       try {

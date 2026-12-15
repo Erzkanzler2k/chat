@@ -20,6 +20,27 @@ function truncate(s, n) {
   return cps.length > n ? `${cps.slice(0, n).join('')}…` : cps.join('');
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Публичный брокер EMQX режет пачку QoS 0 (~10 сообщений подряд — и хвост пропадает),
+// поэтому историю шлём с паузой между сообщениями и строго по очереди (один peer за раз).
+let historyChain = Promise.resolve();
+let lastHistoryPublishAt = 0;
+
+async function pacedPublish(topic, payload) {
+  const wait = cfg.historyPaceMs - (Date.now() - lastHistoryPublishAt);
+  if (wait > 0) await sleep(wait);
+  publish(topic, payload);
+  lastHistoryPublishAt = Date.now();
+}
+
+function enqueueHistory(discord, peerId) {
+  historyChain = historyChain
+    .then(() => sendHistory(discord, peerId))
+    .catch((err) => log.error?.('[bridge] очередь истории:', err?.message || err));
+  return historyChain;
+}
+
 let cfg;
 try {
   cfg = parseConfig(process.env);
@@ -51,8 +72,10 @@ async function sendHistory(discord, peerId) {
   try {
     const recent = await discord.fetchHistory(cfg.historyLimit);
     const { topic, payloads } = core.buildHistoryPayloads(recent, peerId);
-    for (const p of payloads) publish(topic, p);
-    log.log?.(`[bridge] история для ${peerId}: ${payloads.length - 1} сообщ.`);
+    for (const p of payloads) await pacedPublish(topic, p);
+    log.log?.(
+      `[bridge] история для ${peerId}: ${payloads.length - 1} сообщ. отправлена (пауза ${cfg.historyPaceMs} мс)`,
+    );
   } catch (err) {
     log.error?.('[bridge] не удалось отправить историю:', err?.message || err);
   }
@@ -69,7 +92,7 @@ async function handleMqttActions(actions) {
       }
     } else if (a.type === 'send-history') {
       log.log?.(`[bridge] новый участник ${a.peerId} — отправляю историю`);
-      sendHistory(discordCtx, a.peerId);
+      enqueueHistory(discordCtx, a.peerId);
     } else if (a.type === 'web-publish' || a.type === 'publish') {
       publish(a.topic, a.payload);
     }

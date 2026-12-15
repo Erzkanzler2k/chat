@@ -13,7 +13,7 @@ import {
   historyTopic,
   PresenceTracker,
   RateLimiter,
-} from './core.js';
+} from './core.js?v=10';
 
 const MAX_SEEN = 2000;
 

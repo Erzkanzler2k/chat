@@ -6,7 +6,8 @@ export const DEFAULTS = {
   historyTopicPrefix: 'erz2k-chat/v1/hist',
   bridgeId: 'discord',
   bridgeNick: 'Discord',
-  historyLimit: 50,
+  historyLimit: 100,
+  historyPaceMs: 120,
   ttlMs: 15000,
   heartbeatMs: 4000,
 };
@@ -27,10 +28,21 @@ export function parseConfig(env = {}) {
   const rawLimit = env.HISTORY_LIMIT;
   if (rawLimit !== undefined && String(rawLimit).trim() !== '') {
     const n = Number(rawLimit);
-    if (!Number.isInteger(n) || n < 1 || n > 100) {
-      errors.push('HISTORY_LIMIT должен быть целым 1..100');
+    if (!Number.isInteger(n) || n < 1 || n > 1000) {
+      errors.push('HISTORY_LIMIT должен быть целым 1..1000');
     } else {
       historyLimit = n;
+    }
+  }
+
+  let historyPaceMs = DEFAULTS.historyPaceMs;
+  const rawPace = env.HISTORY_PACE_MS;
+  if (rawPace !== undefined && String(rawPace).trim() !== '') {
+    const n = Number(rawPace);
+    if (!Number.isInteger(n) || n < 50 || n > 2000) {
+      errors.push('HISTORY_PACE_MS должен быть целым 50..2000');
+    } else {
+      historyPaceMs = n;
     }
   }
 
@@ -50,6 +62,7 @@ export function parseConfig(env = {}) {
     bridgeId: DEFAULTS.bridgeId,
     bridgeNick: normalizeNick(env.BRIDGE_NICK) || DEFAULTS.bridgeNick,
     historyLimit,
+    historyPaceMs,
     ttlMs: DEFAULTS.ttlMs,
     heartbeatMs: DEFAULTS.heartbeatMs,
   };
