@@ -91,9 +91,19 @@ cooldown, смена ника, bye неизвестного id).
 (discord.js ^14.28.1, mqtt ^5.18.0). Доки: `docs/DISCORD-BOT-SETUP.md`, README, SPEC.
 `npm test` — 55/55. Коммит: `T6: Discord-мост ...`.
 
-## T7 — Живая настройка бота, systemd и прод-проверка — ОЖИДАЕТ ПОЛЬЗОВАТЕЛЯ
+## T7 — Живая настройка бота, systemd и прод-проверка — ГОТОВО
 
-Пользователь создаёт приложение бота по `docs/DISCORD-BOT-SETUP.md` и кладёт токен/ID канала
-в `~/.config/erz2k-chat-bridge.env` (600). Далее: установка `erz2k-chat-bridge.service`,
-проверка логов, живой тест (веб → Discord, Discord → веб человеком, история новому контексту),
-повторный прод-E2E с запущенным мостом, `verify-before-done`, handoff.
+Статус: выполнено. Приложение «Chat Bridge» (1582363924819480578), бот `Электробус#1868`
+приглашён, канал `#внешний_мир` (1582360869487120486). Токен — в `~/.config/erz2k-chat-bridge.env`
+(600, в репо не попадает). `erz2k-chat-bridge.service` enabled+active (NRestarts=0).
+Логи: «Discord готов: Электробус#1868 → канал #внешний_мир», «MQTT подключён», обмен в обе
+стороны подтверждён (веб: Сарацин → Discord; Discord: Коммисар/Friday → веб). Живой скрипт
+`/tmp/opencode/bridge-live.mjs`: web→Discord найден через REST API, новый контекст получил
+историю с разделителем и автором «Тестsr». Прод-E2E с мостом — OK (12.3 с).
+
+## T8 — Фикс истории: веб-эхо в зеркале бота — ГОТОВО
+
+Статус: выполнено. `format.js`: `parseMirrorContent`, `toHistoryMessage`; `bridge.js`:
+`selfBotId` + `buildHistoryPayloads` через `toHistoryMessage`; `index.js`: `core.selfBotId =
+client.user.id`. Живой поток ботов по-прежнему игнорирует. Тесты: 59/59. Сервис перезапущен,
+живая проверка истории (13 сообщений, веб-эхо на месте) и прод-E2E с мостом — OK.

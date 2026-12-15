@@ -3,7 +3,7 @@
  * На вход для Discord-сообщений подаётся нормализованный объект от discord-adapter.js.
  */
 
-import { normalizeNick, formatTime, MAX_TEXT } from '../../src/core.js';
+import { normalizeNick, validateText, formatTime, MAX_TEXT } from '../../src/core.js';
 
 const DISCORD_LIMIT = 2000;
 const ALLOWED_DM_TYPES = new Set([0, 19]); // Default, Reply
@@ -64,6 +64,47 @@ export function toWebMessage(dm, { fromId = 'discord' } = {}) {
     from: fromId,
     nick: normalizeNick(dm.authorName) || 'Discord',
     text,
+    ts: Math.floor(ts),
+  };
+}
+
+const MIRROR_RE = /^\*\*((?:\\.|[^*\\])+)\*\* · \d{2}:\d{2}\n([\s\S]*)$/;
+
+/** Обратный разбор зеркала web→Discord: `**Ник** · ЧЧ:ММ\nтекст` → {nick, text} | null. */
+export function parseMirrorContent(content) {
+  const m = MIRROR_RE.exec(String(content ?? ''));
+  if (!m) return null;
+  const nick = normalizeNick(m[1].replace(/\\([\s\S])/g, '$1'));
+  if (!nick) return null;
+  const v = validateText(m[2]);
+  if (!v.ok) return null;
+  return { nick, text: v.text };
+}
+
+/**
+ * Сообщение Discord для ИСТОРИИ (backfill при входе нового участника).
+ * Отличается от toWebMessage тем, что узнаёт собственные зеркала бота
+ * (`**Ник** · ЧЧ:ММ\nтекст`): веб-сообщения, пересланные в канал, снова
+ * становятся веб-сообщениями. В живом потоке эхо бота по-прежнему игнорируется.
+ */
+export function toHistoryMessage(dm, { fromId = 'discord', selfBotId = null } = {}) {
+  if (!dm || typeof dm !== 'object') return null;
+  if (!dm.bot) return toWebMessage(dm, { fromId });
+
+  if (!selfBotId || dm.authorId !== selfBotId || dm.webhookId) return null;
+  if (!ALLOWED_DM_TYPES.has(dm.type)) return null;
+  const rawId = String(dm.id ?? '');
+  if (!DM_ID_RE.test(rawId)) return null;
+  const ts = Number(dm.createdTimestamp);
+  if (!Number.isFinite(ts) || ts <= 0) return null;
+  const parsed = parseMirrorContent(dm.content);
+  if (!parsed) return null;
+
+  return {
+    id: `d:${rawId}`,
+    from: fromId,
+    nick: parsed.nick,
+    text: parsed.text,
     ts: Math.floor(ts),
   };
 }

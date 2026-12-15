@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatForDiscord, toWebMessage } from '../src/format.js';
+import {
+  formatForDiscord,
+  toWebMessage,
+  parseMirrorContent,
+  toHistoryMessage,
+} from '../src/format.js';
 
 const TS = new Date(2026, 0, 5, 9, 7).getTime();
 
@@ -114,4 +119,66 @@ test('toWebMessage: длинный текст обрезается до 1000 cod
 test('toWebMessage: ник нормализуется, пустой → Discord', () => {
   assert.equal(toWebMessage(dm({ authorName: '   ' })).nick, 'Discord');
   assert.equal(toWebMessage(dm({ authorName: 'я'.repeat(40) })).nick.length, 24);
+});
+
+// ---------- История: обратный разбор своего эха бота ----------
+
+test('parseMirrorContent: разбирает **Ник** · ЧЧ:ММ\\nтекст обратно в ник и текст', () => {
+  assert.deepEqual(parseMirrorContent('**Аня** · 09:07\nпривет\nмир'), {
+    nick: 'Аня', text: 'привет\nмир',
+  });
+  assert.deepEqual(parseMirrorContent('**a\\*b\\_c\\`d\\~e\\\\f** · 23:59\nx'), {
+    nick: 'a*b_c`d~e\\f', text: 'x',
+  });
+  const bad = [
+    'просто текст',
+    '**Аня** без времени\nx',
+    '** · 09:07\nx',
+    '**   ** · 09:07\nx',
+    '**Аня** · 9:07\nx',
+    '**Аня** · 09:07\n   ',
+    '**Аня** · 09:07\n',
+    '',
+  ];
+  for (const s of bad) assert.equal(parseMirrorContent(s), null, JSON.stringify(s));
+});
+
+test('parseMirrorContent: текст с ведущими/хвостовыми пробелами нормализуется как validateText', () => {
+  assert.deepEqual(parseMirrorContent('**Аня** · 09:07\n  привет  '), { nick: 'Аня', text: 'привет' });
+});
+
+test('toHistoryMessage: своё эхо бота распознаётся, чужие боты, вебхуки и мусор — нет', () => {
+  const selfBotId = '999';
+  const mirror = dm({
+    id: '555',
+    bot: true,
+    authorId: selfBotId,
+    authorName: 'Электробус',
+    content: '**Аня** · 09:07\nпривет из веба',
+  });
+  assert.deepEqual(toHistoryMessage(mirror, { selfBotId }), {
+    id: 'd:555',
+    from: 'discord',
+    nick: 'Аня',
+    text: 'привет из веба',
+    ts: TS,
+  });
+
+  // эхо без id/ts и неверного типа — null
+  assert.equal(toHistoryMessage(dm({ ...mirror, id: 'bad id' }), { selfBotId }), null);
+  assert.equal(toHistoryMessage(dm({ ...mirror, createdTimestamp: 0 }), { selfBotId }), null);
+  assert.equal(toHistoryMessage(dm({ ...mirror, type: 7 }), { selfBotId }), null);
+  // другой бот с похожим текстом — null
+  assert.equal(toHistoryMessage(dm({ ...mirror, authorId: '777' }), { selfBotId }), null);
+  // своё сообщение, но не в формате зеркала (например, служебное) — null
+  assert.equal(toHistoryMessage(dm({ ...mirror, content: 'просто текст бота' }), { selfBotId }), null);
+  // без selfBotId эхо вообще не распознаётся (обычный фильтр ботов)
+  assert.equal(toHistoryMessage(mirror, {}), null);
+  // сообщение человека проходит как обычно
+  assert.deepEqual(
+    toHistoryMessage(dm({ content: 'привет' }), { selfBotId }),
+    toWebMessage(dm({ content: 'привет' }), { fromId: 'discord' }),
+  );
+  // вебхук и обычный бот — null
+  assert.equal(toHistoryMessage(dm({ webhookId: '1', content: '**Аня** · 09:07\nx' }), { selfBotId }), null);
 });

@@ -184,3 +184,33 @@ test('BridgeCore: byeText — корректный выход моста', () =>
   assert.deepEqual(parsePayload(core.presenceText()), { t: 'p', id: 'discord', nick: 'Мост' });
   assert.equal(core.historyTopicFor('cpeer'), `${PREFIX}/cpeer`);
 });
+
+test('BridgeCore: история включает эхо своего бота (веб-сообщения) и фильтрует чужих', () => {
+  const core = makeCore({ selfBotId: '999' });
+  const mirror = dm({
+    id: '555', bot: true, authorId: '999', content: '**Аня** · 09:07\nпривет из веба',
+    createdTimestamp: TS,
+  });
+  const otherBot = dm({
+    id: '556', bot: true, authorId: '777', content: '**Аня** · 09:07\nчужой бот',
+    createdTimestamp: TS + 1000,
+  });
+  const human = dm({ id: '557', content: 'человек', createdTimestamp: TS + 2000 });
+
+  // adapter отдаёт новые первыми: [human, otherBot, mirror]
+  const { payloads } = core.buildHistoryPayloads([human, otherBot, mirror], 'cpeer');
+  const parsed = payloads.map((p) => parsePayload(p));
+  assert.deepEqual(parsed, [
+    { t: 'm', id: 'd:555', from: 'discord', nick: 'Аня', text: 'привет из веба', ts: TS },
+    { t: 'm', id: 'd:557', from: 'discord', nick: 'Дима', text: 'человек', ts: TS + 2000 },
+    { t: 'he', count: 2 },
+  ]);
+
+  // без selfBotId эхо бота в историю не попадает (как раньше)
+  const blind = makeCore();
+  const res = blind.buildHistoryPayloads([human, mirror], 'cpeer');
+  assert.deepEqual(res.payloads.map((p) => parsePayload(p)), [
+    { t: 'm', id: 'd:557', from: 'discord', nick: 'Дима', text: 'человек', ts: TS + 2000 },
+    { t: 'he', count: 1 },
+  ]);
+});

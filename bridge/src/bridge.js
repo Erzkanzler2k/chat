@@ -13,7 +13,7 @@ import {
   encodePresence,
   encodeBye,
 } from '../../src/core.js';
-import { formatForDiscord, toWebMessage } from './format.js';
+import { formatForDiscord, toWebMessage, toHistoryMessage } from './format.js';
 
 const MAX_SEEN = 2000;
 
@@ -25,6 +25,7 @@ export class BridgeCore {
     bridgeNick = 'Discord',
     historyLimit = 50,
     ttlMs = 15000,
+    selfBotId = null, // user id нашего бота в Discord (узнаётся после ready)
     now = () => Date.now(),
   }) {
     this.topic = topic;
@@ -32,6 +33,7 @@ export class BridgeCore {
     this.bridgeId = bridgeId;
     this.bridgeNick = bridgeNick;
     this.historyLimit = historyLimit;
+    this.selfBotId = selfBotId;
     this.ttlMs = ttlMs;
     this.now = now;
     this.peers = new Map(); // clientId -> lastSeen
@@ -112,7 +114,9 @@ export class BridgeCore {
     const ordered = [...latest].reverse();
     const payloads = [];
     for (const dm of ordered) {
-      const web = toWebMessage(dm, { fromId: this.bridgeId });
+      // toHistoryMessage узнаёт собственные зеркала бота (веб-сообщения),
+      // чужие боты/вебхуки и служебные сообщения по-прежнему отфильтрованы
+      const web = toHistoryMessage(dm, { fromId: this.bridgeId, selfBotId: this.selfBotId });
       if (web) payloads.push(encodeMessage(web));
     }
     payloads.push(JSON.stringify({ t: 'he', count: payloads.length }));

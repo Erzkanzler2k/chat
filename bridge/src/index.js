@@ -111,6 +111,9 @@ async function main() {
     },
   });
 
+  // запоминаем id нашего бота, чтобы в истории узнавать его же зеркала веб-сообщений
+  core.selfBotId = discordCtx.client?.user?.id ?? null;
+
   // 2. MQTT
   client = mqtt.connect(cfg.brokerUrl, {
     clientId: `br-${Math.random().toString(36).slice(2, 12)}`,
