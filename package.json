@@ -1,0 +1,14 @@
+{
+  "name": "erz2k-chat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Онлайн-чат без авторизации: GitHub Pages + публичный MQTT-брокер, никнейм в браузере",
+  "scripts": {
+    "test": "node --test tests/",
+    "test:e2e": "node tests/e2e.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.56.1"
+  }
+}
