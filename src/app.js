@@ -82,6 +82,7 @@ let activeClient = null;
 let brokerIdx = 0;
 let hadConnected = false;
 let fallbackTimer = null;
+let connectWatchdog = null;
 let heartbeatTimer = null;
 let tickTimer = null;
 let soundOn = store.getSound();
@@ -246,13 +247,6 @@ function addMessage(m, own, { animate = true } = {}) {
   appendRow(row);
 }
 
-function systemText(action) {
-  if (action.kind === 'join') return `${action.nick} в чате`;
-  if (action.kind === 'leave') return `${action.nick} покидает чат`;
-  if (action.kind === 'rename') return `${action.oldNick} теперь ${action.nick}`;
-  return '';
-}
-
 /** История из персонального топика: без звука и без плашки «новые сообщения». */
 function renderHistoryActions(actions) {
   if (!actions || actions.length === 0) return;
@@ -279,8 +273,8 @@ function renderActions(actions) {
 
   for (const a of actions) {
     if (a.type === 'system') {
-      addSystem(systemText(a));
-      // быстрый взаимный hello: увидели нового участника — сразу напомнили о себе
+      // входы/выходы/переименования в ленту не пишем (спам при мобильных
+      // переподключениях) — обновляется только список онлайн
       if (a.kind === 'join') publishPresence();
     } else if (a.type === 'peers') {
       updateOnline(a.peers);
@@ -317,6 +311,22 @@ function publishBye() {
   } catch { /* ignore */ }
 }
 
+function clearConnectWatchdog() {
+  clearTimeout(connectWatchdog);
+  connectWatchdog = null;
+}
+
+/** Принудительное переподключение (клик по статусу, online, возврат на вкладку). */
+function forceReconnect() {
+  if (!session) return;
+  clearTimeout(fallbackTimer);
+  clearConnectWatchdog();
+  try { activeClient?.end(true); } catch { /* ignore */ }
+  activeClient = null;
+  setStatus(hadConnected ? 'reconnecting' : 'connecting', hadConnected ? 'Переподключение…' : 'Подключение…');
+  setTimeout(connectBroker, 50);
+}
+
 function connectBroker() {
   if (!session) return;
   if (!mqttLib) {
@@ -338,7 +348,7 @@ function connectBroker() {
       clean: true,
       keepalive: 30,
       reconnectPeriod: 3000,
-      connectTimeout: 8000,
+      connectTimeout: 5000,
     });
   } catch (err) {
     console.warn('[mqtt] connect threw', err);
@@ -354,16 +364,24 @@ function connectBroker() {
   const giveUp = () => {
     if (givenUp || client !== activeClient || everConnected) return;
     givenUp = true;
+    clearConnectWatchdog();
     try { client.end(true); } catch { /* ignore */ }
     brokerIdx = (brokerIdx + 1) % BROKERS.length;
     fallbackTimer = setTimeout(connectBroker, 1500);
   };
+
+  // если сокет «завис» без error/close — принудительно переключаем брокер через 6.5 с
+  clearConnectWatchdog();
+  connectWatchdog = setTimeout(() => {
+    if (client === activeClient && !everConnected) giveUp();
+  }, 6500);
 
   client.on('connect', () => {
     if (client !== activeClient) return;
     everConnected = true;
     hadConnected = true;
     clearTimeout(fallbackTimer);
+    clearConnectWatchdog();
     setStatus('online', 'Онлайн');
     // основной топик + персональный топик истории (бот пришлёт сюда последние сообщения)
     client.subscribe([TOPIC, session.historyTopic()], { qos: 0 }, (err) => {
@@ -800,6 +818,16 @@ function init() {
   buildEmojiPanel();
   setStatus('connecting', 'Подключение…');
   updateNickUI();
+
+  els.statusBtn.addEventListener('click', () => {
+    if (session && !activeClient?.connected) forceReconnect();
+  });
+  window.addEventListener('online', () => {
+    if (session && !activeClient?.connected) forceReconnect();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && session && !activeClient?.connected) forceReconnect();
+  });
 
   if (myNick) {
     startChat(myNick);

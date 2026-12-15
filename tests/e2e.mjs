@@ -316,16 +316,14 @@ async function runScenario(baseUrl, browser, { log, artifactsPrefix }) {
   }
   await B.page.screenshot({ path: `${artifactsPrefix}-mobile.png` });
 
-  log('11. B закрывает вкладку — A видит выход и онлайн=1');
-  const leavesBefore = await A.page.locator('.sys').filter({ hasText: 'Боб покидает чат' }).count();
+  log('11. B закрывает вкладку — A видит выход (онлайн), без системной строки в ленте');
+  const sysCountBefore = await A.page.locator('.sys').filter({ hasText: 'покидает чат' }).count();
   await B.ctx.close();
-  await waitUntil(
-    async () => (await A.page.locator('.sys').filter({ hasText: 'Боб покидает чат' }).count()) > leavesBefore,
-    { desc: 'системная строка «Боб покидает чат» у A', timeout: 17000, interval: 250 },
-  );
   await waitUntil(async () => (await onlineCount(A.page)) === baseCount, {
-    desc: `онлайн=${baseCount} у A после выхода B`, timeout: 6000,
+    desc: `онлайн=${baseCount} у A после выхода B`, timeout: 17000, interval: 250,
   });
+  const sysCountAfter = await A.page.locator('.sys').filter({ hasText: 'покидает чат' }).count();
+  if (sysCountAfter !== sysCountBefore) throw new Error('в ленте появилась системная строка «покидает чат»');
   await A.page.click('#onlineBtn');
   await A.page.locator('#onlinePanel').waitFor({ state: 'visible' });
   const finalList = (await A.page.textContent('#onlineList')) || '';

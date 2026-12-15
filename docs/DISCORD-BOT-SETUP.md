@@ -26,9 +26,9 @@
 1. Слева **General Information** → скопировать **Application ID**.
 2. Открыть ссылку, подставив ID:
    ```
-   https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=68608
+   https://discord.com/oauth2/authorize?client_id=<APPLICATION_ID>&scope=bot&permissions=84992
    ```
-   `68608` = View Channels (1024) + Send Messages (2048) + Read Message History (65536).
+   `84992` = View Channels (1024) + Send Messages (2048) + Embed Links (16384) + Read Message History (65536).
 3. Выбрать свой сервер → **Authorize** (нужны права администратора сервера).
 4. Бот появится в списке участников (пока оффлайн — это нормально).
 5. Если в канале для `@everyone` закрыт доступ — дай боту доступ к целевому каналу
