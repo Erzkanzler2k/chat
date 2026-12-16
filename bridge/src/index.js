@@ -253,6 +253,31 @@ async function handleMqttActions(actions) {
   }
 }
 
+// Health-watchdog: если MQTT или Discord не живы >60 с — выходим, systemd поднимет заново.
+let lastMqttOkAt = Date.now();
+let lastDiscordOkAt = Date.now();
+
+setInterval(() => {
+  if (stopping) return;
+  if (client?.connected) lastMqttOkAt = Date.now();
+  if (discordCtx?.client?.isReady?.()) lastDiscordOkAt = Date.now();
+  const mqttStale = Date.now() - lastMqttOkAt > 60000;
+  const discordStale = Date.now() - lastDiscordOkAt > 60000;
+  if (mqttStale || discordStale) {
+    log.error?.(`[bridge] health: ${mqttStale ? 'MQTT' : ''}${mqttStale && discordStale ? ' и ' : ''}${discordStale ? 'Discord' : ''} не в строю >60 с — выхожу для авторестарта`);
+    process.exit(1);
+  }
+}, 15000).unref();
+
+process.on('uncaughtException', (err) => {
+  log.error?.('[bridge] uncaughtException:', err?.stack || err);
+  process.exit(1);
+});
+process.on('unhandledRejection', (err) => {
+  log.error?.('[bridge] unhandledRejection:', err?.stack || err);
+  process.exit(1);
+});
+
 async function shutdown(signal) {
   if (stopping) return;
   stopping = true;
