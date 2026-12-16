@@ -70,6 +70,9 @@ let client = null;
 let discordCtx = null;
 let heartbeatTimer = null;
 let stopping = false;
+let brokerIdx = 0;
+let mqttWatchdog = null;
+let mqttRetryTimer = null;
 
 /** Публикуем только когда соединение живо (presence не копим в очереди). */
 function publish(topic, payload) {
@@ -113,6 +116,77 @@ async function toMp3(buf, mime) {
 }
 
 /** Голосовое из веба: вложение в Discord + медиа-сообщение с CDN-URL обратно в веб. */
+const BROKERS = [...new Set([cfg.brokerUrl, 'wss://broker.hivemq.com:8884/mqtt'])];
+
+function stopMqttTimers() {
+  clearTimeout(mqttWatchdog);
+  clearTimeout(mqttRetryTimer);
+  mqttWatchdog = null;
+  mqttRetryTimer = null;
+}
+
+/** Подключение к MQTT с фолбэком брокеров и watchdog (как у веб-клиента). */
+function connectMqtt() {
+  stopMqttTimers();
+  const url = BROKERS[brokerIdx % BROKERS.length];
+  log.log?.(`[bridge] MQTT подключение: ${url}`);
+  const c = mqtt.connect(url, {
+    clientId: `br-${Math.random().toString(36).slice(2, 12)}`,
+    clean: true,
+    keepalive: 30,
+    reconnectPeriod: 3000,
+    connectTimeout: 6000,
+  });
+  client = c;
+  let ever = false;
+  let switched = false;
+
+  const switchBroker = () => {
+    if (switched || c !== client || stopping) return;
+    switched = true;
+    stopMqttTimers();
+    try { c.end(true); } catch { /* ignore */ }
+    brokerIdx = (brokerIdx + 1) % BROKERS.length;
+    mqttRetryTimer = setTimeout(connectMqtt, 1200);
+  };
+
+  mqttWatchdog = setTimeout(() => { if (c === client && !ever) switchBroker(); }, 7500);
+
+  c.on('connect', () => {
+    if (c !== client) return;
+    ever = true;
+    clearTimeout(mqttWatchdog);
+    clearTimeout(mqttRetryTimer);
+    mqttRetryTimer = null;
+    log.log?.(`[bridge] MQTT подключён: ${url} (топик ${cfg.topic})`);
+    c.subscribe(cfg.topic, { qos: 0 }, (err) => {
+      if (err) log.error?.('[bridge] subscribe:', err?.message || err);
+    });
+    for (const a of core.heartbeat(Date.now())) publish(a.topic, a.payload);
+  });
+  c.on('reconnect', () => log.warn?.('[bridge] MQTT: переподключение…'));
+  c.on('close', () => {
+    if (c !== client || stopping) return;
+    if (!ever) { switchBroker(); return; }
+    log.warn?.('[bridge] MQTT: соединение закрыто');
+    if (!mqttRetryTimer) {
+      // не переподключились за 9 с — уходим на следующий брокер
+      mqttRetryTimer = setTimeout(() => { if (c === client && !c.connected) switchBroker(); }, 9000);
+    }
+  });
+  c.on('error', (err) => {
+    log.error?.('[bridge] MQTT error:', err?.message || err);
+    if (!ever) switchBroker();
+  });
+  c.on('message', (topic, payload) => {
+    if (topic !== cfg.topic) return;
+    const actions = core.handleMqttMessage(topic, payload, Date.now());
+    if (actions.length) {
+      handleMqttActions(actions).catch((err) => log.error?.('[bridge] action error:', err?.message || err));
+    }
+  });
+}
+
 async function transcribe(file) {
   try {
     const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../tools/transcribe.py');
@@ -184,6 +258,7 @@ async function shutdown(signal) {
   stopping = true;
   log.log?.(`[bridge] ${signal}: остановка…`);
   clearInterval(heartbeatTimer);
+  stopMqttTimers();
   try {
     publish(cfg.topic, core.byeText());
   } catch { /* ignore */ }
@@ -217,35 +292,8 @@ async function main() {
   // запоминаем id нашего бота, чтобы в истории узнавать его же зеркала веб-сообщений
   core.selfBotId = discordCtx.client?.user?.id ?? null;
 
-  // 2. MQTT
-  client = mqtt.connect(cfg.brokerUrl, {
-    clientId: `br-${Math.random().toString(36).slice(2, 12)}`,
-    clean: true,
-    keepalive: 30,
-    reconnectPeriod: 3000,
-    connectTimeout: 10000,
-  });
-
-  client.on('connect', () => {
-    log.log?.(`[bridge] MQTT подключён: ${cfg.brokerUrl} (топик ${cfg.topic})`);
-    client.subscribe(cfg.topic, { qos: 0 }, (err) => {
-      if (err) log.error?.('[bridge] subscribe:', err?.message || err);
-    });
-    // сразу объявляем присутствие моста
-    for (const a of core.heartbeat(Date.now())) publish(a.topic, a.payload);
-  });
-  client.on('reconnect', () => log.warn?.('[bridge] MQTT: переподключение…'));
-  client.on('close', () => {
-    if (!stopping) log.warn?.('[bridge] MQTT: соединение закрыто');
-  });
-  client.on('error', (err) => log.error?.('[bridge] MQTT error:', err?.message || err));
-  client.on('message', (topic, payload) => {
-    if (topic !== cfg.topic) return;
-    const actions = core.handleMqttMessage(topic, payload, Date.now());
-    if (actions.length) {
-      handleMqttActions(actions).catch((err) => log.error?.('[bridge] action error:', err?.message || err));
-    }
-  });
+  // 2. MQTT (с фолбэком брокеров)
+  connectMqtt();
 
   handleMqttActions(core.heartbeat(Date.now())).catch(() => {});
   heartbeatTimer = setInterval(() => {

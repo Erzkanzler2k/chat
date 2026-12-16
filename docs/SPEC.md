@@ -489,3 +489,15 @@ Send Messages + Embed Links + Attach Files + Read Message History) в README/DIS
 Веб: `detectMedia` понимает `URL\nподпись` (`caption`, опционально, ≤1000 суммарно) — в `addMessage`
 под медиа рендерится `.media-caption` (эмодзи-рендер сохранён). Тесты media: caption-кейсы; 74/74.
 Версии: app/media `?v=29`, styles `?v=29`.
+
+## T24 — Мост: фолбэк MQTT-брокеров + watchdog (пустой чат при недоступном EMQX) — ГОТОВО
+
+Симптом (скрин): у пользователя «Онлайн», но «1 онлайн» и пустая лента без истории/без «Discord».
+Причина: у веб-клиента фолбэк EMQX→HiveMQ есть, а мост сидел на одном `cfg.brokerUrl`; после сетевых
+ошибок EMQX (`TLS disconnected / connack timeout / Server unavailable`) его mqtt-клиент застрял в
+реконнектах — мост не публиковал presence/history. Фикс: `bridge/src/index.js` — `BROKERS =
+[cfg.brokerUrl, 'wss://broker.hivemq.com:8884/mqtt']` (если MQTT_URL задан — первым), `connectMqtt()`
+с watchdog 7.5 с на первичное подключение, переключением брокера по `error/close` и при обрыве >9 с,
+сбросом таймеров при `connect`/shutdown; фолбэк не срабатывает, если соединение живо. Проверка:
+оба брокера доступны (EMQX 1.1 с, HiveMQ 0.7 с), мост перезапущен, лог `MQTT подключён`, presence
+`id:discord` виден в топике.
