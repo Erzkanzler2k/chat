@@ -2,14 +2,15 @@
 Description=Erz2K Chat <-> Discord bridge
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 WorkingDirectory=%h/projects/chat/bridge
 EnvironmentFile=%h/.config/erz2k-chat-bridge.env
 ExecStart=/usr/bin/node %h/projects/chat/bridge/src/index.js
-Restart=on-failure
-RestartSec=15
+Restart=always
+RestartSec=5
 StandardOutput=journal
 StandardError=journal
 

@@ -501,3 +501,12 @@ Send Messages + Embed Links + Attach Files + Read Message History) в README/DIS
 сбросом таймеров при `connect`/shutdown; фолбэк не срабатывает, если соединение живо. Проверка:
 оба брокера доступны (EMQX 1.1 с, HiveMQ 0.7 с), мост перезапущен, лог `MQTT подключён`, presence
 `id:discord` виден в топике.
+
+## T25 — Авторестарт при сбоях (systemd + health-watchdog моста) — ГОТОВО
+
+- Юнит `bridge/erz2k-chat-bridge.service`: `Restart=always`, `RestartSec=5`, `StartLimitIntervalSec=0`
+  (никаких «остановлен после N попыток»).
+- `bridge/src/index.js`: health-watchdog раз в 15 с — если MQTT не `connected` или Discord-клиент
+  не `isReady()` дольше 60 с → лог + `process.exit(1)` (systemd поднимает через 5 с); ловятся
+  `uncaughtException` / `unhandledRejection` → выход 1. Таймеры `.unref()`, при штатном shutdown не мешают.
+- Установленный юнит обновлён (`daemon-reload`, restart), сервис `active`, `Restart=always`.

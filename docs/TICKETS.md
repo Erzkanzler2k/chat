@@ -163,3 +163,5 @@ client.user.id`. Живой поток ботов по-прежнему игно
 ## T23 — Расшифровка голосовых в текст (faster-whisper small, локально; веб+Discord+история) — ГОТОВО
 
 ## T24 — Фолбэк брокеров MQTT на мосте + watchdog (фикс «1 онлайн», пустая история) — ГОТОВО
+
+## T25 — Авторестарт: systemd Restart=always+5с + health-watchdog (MQTT/Discord >60с → exit 1) — ГОТОВО
